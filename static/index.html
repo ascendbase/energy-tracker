@@ -416,14 +416,21 @@
   }
 
   function swCurrentMs(sw) {
-    return sw.running ? sw.elapsed_ms + (Date.now() - sw.started_at) : sw.elapsed_ms;
+    // Skew-proof: base_ms is the server-computed elapsed sampled at base_time (client clock).
+    // Only client-side deltas are used for ticking, so server/client clock offset cancels out.
+    return sw.running ? sw.base_ms + (Date.now() - sw.base_time) : sw.base_ms;
   }
 
   async function loadStopwatches() {
     try {
       var res = await fetch('/api/stopwatches');
       var data = await res.json();
-      stopwatches = data.stopwatches || [];
+      var t = Date.now();
+      stopwatches = (data.stopwatches || []).map(function(sw) {
+        sw.base_ms = sw.current_ms;
+        sw.base_time = t;
+        return sw;
+      });
       renderStopwatches();
     } catch(e) { toast('Error: ' + e.message); }
   }
@@ -464,8 +471,10 @@
       var data = await res.json();
       if (data.success) {
         var u = data.stopwatch;
-        sw.running = u.running; sw.elapsed_ms = u.elapsed_ms;
-        sw.started_at = u.started_at; sw.current_ms = swCurrentMs(sw);
+        sw.running = u.running;
+        sw.base_ms = u.elapsed_ms;
+        sw.base_time = Date.now();
+        sw.current_ms = u.elapsed_ms;
         renderStopwatches();
       } else toast('Failed');
     } catch(e) { toast('Error: ' + e.message); }
@@ -480,8 +489,10 @@
       var data = await res.json();
       if (data.success) {
         var u = data.stopwatch;
-        sw.running = u.running; sw.elapsed_ms = u.elapsed_ms;
-        sw.started_at = u.started_at; sw.current_ms = 0;
+        sw.running = u.running;
+        sw.base_ms = 0;
+        sw.base_time = Date.now();
+        sw.current_ms = 0;
         renderStopwatches();
         toast('Reset');
       } else toast('Reset failed');
@@ -538,7 +549,14 @@
         body: JSON.stringify({ name: name })
       });
       var data = await res.json();
-      if (data.success) { input.value = ''; stopwatches.push(data.stopwatch); renderStopwatches(); toast('Stopwatch added'); }
+      if (data.success) {
+        input.value = '';
+        var added = data.stopwatch;
+        added.base_ms = 0; added.base_time = Date.now();
+        stopwatches.push(added);
+        renderStopwatches();
+        toast('Stopwatch added');
+      }
       else toast('Add failed');
     } catch(e) { toast('Error: ' + e.message); }
   });
