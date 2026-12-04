@@ -483,7 +483,6 @@
   window.resetSw = async function(id) {
     var sw = stopwatches.find(function(s) { return s.id === id; });
     if (!sw) return;
-    if (!confirm('Reset stopwatch "' + sw.name + '" to zero?')) return;
     try {
       var res = await fetch('/api/stopwatches/' + id + '/reset', { method: 'POST' });
       var data = await res.json();
