@@ -131,6 +131,17 @@ def init_db():
                 updated_at TEXT NOT NULL DEFAULT (datetime('now'))
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS stopwatches (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                name       TEXT NOT NULL,
+                elapsed_ms INTEGER NOT NULL DEFAULT 0,
+                running    INTEGER NOT NULL DEFAULT 0,
+                started_at INTEGER,
+                position   INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )
+        """)
         conn.execute("INSERT OR IGNORE INTO daily_plan (id, content) VALUES (1, '')")
         # Seed default habits on a fresh database
         count = conn.execute("SELECT COUNT(*) FROM habits").fetchone()[0]
@@ -245,6 +256,106 @@ def set_daily_plan(text: str) -> str:
             (text,)
         )
         return text
+
+
+# ── Stopwatches ───────────────────────────────────────────────────
+# Timing model: elapsed_ms holds accumulated time while paused;
+# started_at (epoch ms) marks when a running stopwatch was last started.
+# Elapsed = elapsed_ms + (now - started_at) while running — accurate
+# across reloads and devices.
+
+def _now_ms() -> int:
+    import time
+    return int(time.time() * 1000)
+
+
+def get_stopwatches() -> list[dict]:
+    now = _now_ms()
+    with get_conn() as conn:
+        rows = _fetch_all(
+            conn,
+            "SELECT id, name, elapsed_ms, running, started_at FROM stopwatches ORDER BY position, id"
+        )
+    for r in rows:
+        r["running"] = bool(r["running"])
+        r["current_ms"] = int(r["elapsed_ms"]) + (now - int(r["started_at"])) if r["running"] else int(r["elapsed_ms"])
+    return rows
+
+
+def create_stopwatch(name: str) -> dict:
+    now = _now_ms()
+    with get_conn() as conn:
+        pos = conn.execute(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM stopwatches"
+        ).fetchone()[0]
+        cur = conn.execute(
+            "INSERT INTO stopwatches (name, elapsed_ms, running, started_at, position) "
+            "VALUES (?, 0, 0, NULL, ?)",
+            (name, pos)
+        )
+        return {"id": cur.lastrowid, "name": name, "elapsed_ms": 0,
+                "running": False, "started_at": None, "current_ms": 0}
+
+
+def rename_stopwatch(sw_id: int, name: str) -> dict | None:
+    with get_conn() as conn:
+        conn.execute("UPDATE stopwatches SET name = ? WHERE id = ?", (name, sw_id))
+        cur = conn.execute("SELECT id, name FROM stopwatches WHERE id = ?", (sw_id,))
+        row = cur.fetchone()
+        return _row_to_dict(row, cur) if row else None
+
+
+def delete_stopwatch(sw_id: int) -> bool:
+    with get_conn() as conn:
+        cur = conn.execute("DELETE FROM stopwatches WHERE id = ?", (sw_id,))
+        return cur.rowcount > 0
+
+
+def start_stopwatch(sw_id: int) -> dict | None:
+    now = _now_ms()
+    with get_conn() as conn:
+        conn.execute(
+            "UPDATE stopwatches SET running = 1, started_at = ? WHERE id = ?",
+            (now, sw_id)
+        )
+        sw = _fetch_one(
+            conn, "SELECT id, name, elapsed_ms, running, started_at FROM stopwatches WHERE id = ?", (sw_id,)
+        )
+        if sw:
+            sw["running"] = bool(sw["running"])
+        return sw
+
+
+def pause_stopwatch(sw_id: int) -> dict | None:
+    now = _now_ms()
+    with get_conn() as conn:
+        row = _fetch_one(conn, "SELECT elapsed_ms, running, started_at FROM stopwatches WHERE id = ?", (sw_id,))
+        if not row:
+            return None
+        elapsed = int(row["elapsed_ms"])
+        if row["running"] and row["started_at"]:
+            elapsed += now - int(row["started_at"])
+        conn.execute(
+            "UPDATE stopwatches SET elapsed_ms = ?, running = 0, started_at = NULL WHERE id = ?",
+            (elapsed, sw_id)
+        )
+        return {"id": sw_id, "elapsed_ms": elapsed, "running": False,
+                "started_at": None, "current_ms": elapsed}
+
+
+def reset_stopwatch(sw_id: int) -> dict | None:
+    now = _now_ms()
+    with get_conn() as conn:
+        row = _fetch_one(conn, "SELECT name, running FROM stopwatches WHERE id = ?", (sw_id,))
+        if not row:
+            return None
+        running = bool(row["running"])
+        conn.execute(
+            "UPDATE stopwatches SET elapsed_ms = 0, started_at = ? WHERE id = ?",
+            (now if running else None, sw_id)
+        )
+        return {"id": sw_id, "name": row["name"], "elapsed_ms": 0, "running": running,
+                "started_at": now if running else None, "current_ms": 0}
 
 
 def set_habit_value(habit_id: int, value: float | None) -> dict | None:

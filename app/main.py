@@ -135,6 +135,73 @@ def save_plan(req: DailyPlanRequest):
     return {"success": True, "text": db.set_daily_plan(req.text)}
 
 
+# ── API: Stopwatches ──────────────────────────────────────────────
+
+class StopwatchCreateRequest(BaseModel):
+    name: str
+
+
+class StopwatchRenameRequest(BaseModel):
+    name: str
+
+
+@app.get("/api/stopwatches")
+def list_stopwatches():
+    """All stopwatches with live-computed elapsed time."""
+    return {"stopwatches": db.get_stopwatches()}
+
+
+@app.post("/api/stopwatches")
+def add_stopwatch(req: StopwatchCreateRequest):
+    name = req.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Stopwatch name cannot be empty")
+    return {"success": True, "stopwatch": db.create_stopwatch(name)}
+
+
+@app.patch("/api/stopwatches/{sw_id}")
+def rename_sw(sw_id: int, req: StopwatchRenameRequest):
+    name = req.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Stopwatch name cannot be empty")
+    sw = db.rename_stopwatch(sw_id, name)
+    if not sw:
+        raise HTTPException(status_code=404, detail=f"Stopwatch {sw_id} not found")
+    return {"success": True, "stopwatch": sw}
+
+
+@app.post("/api/stopwatches/{sw_id}/start")
+def start_sw(sw_id: int):
+    sw = db.start_stopwatch(sw_id)
+    if not sw:
+        raise HTTPException(status_code=404, detail=f"Stopwatch {sw_id} not found")
+    return {"success": True, "stopwatch": sw}
+
+
+@app.post("/api/stopwatches/{sw_id}/pause")
+def pause_sw(sw_id: int):
+    sw = db.pause_stopwatch(sw_id)
+    if not sw:
+        raise HTTPException(status_code=404, detail=f"Stopwatch {sw_id} not found")
+    return {"success": True, "stopwatch": sw}
+
+
+@app.post("/api/stopwatches/{sw_id}/reset")
+def reset_sw(sw_id: int):
+    sw = db.reset_stopwatch(sw_id)
+    if not sw:
+        raise HTTPException(status_code=404, detail=f"Stopwatch {sw_id} not found")
+    return {"success": True, "stopwatch": sw}
+
+
+@app.delete("/api/stopwatches/{sw_id}")
+def remove_stopwatch(sw_id: int):
+    deleted = db.delete_stopwatch(sw_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Stopwatch {sw_id} not found")
+    return {"success": True}
+
+
 # ── API: Notes CRUD ───────────────────────────────────────────────
 
 class NoteCreateRequest(BaseModel):

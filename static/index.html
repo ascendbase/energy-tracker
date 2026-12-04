@@ -117,51 +117,23 @@
   .result .value { font-size: 26px; font-weight: 700; }
   .result .value.empty { opacity: 0.5; }
 
-  /* Notes list */
-  .note-item {
-    background: var(--panel-bg); border: 1px solid var(--panel-border);
-    border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; width: 100%; max-width: 100%; overflow: hidden;
-    cursor: pointer; transition: background 0.15s;
+  /* Stopwatches */
+  .sw-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; background: var(--panel-bg);
+    border: 1px solid var(--panel-border); border-radius: 14px; margin-bottom: 10px;
+    flex-shrink: 0; overflow: hidden;
   }
-  .note-item:hover { background: rgba(255,255,255,0.9); }
-  .note-title { font-size: 15px; font-weight: 600; margin-bottom: 4px; word-break: break-word; }
-  .note-snippet { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .note-meta { font-size: 11px; color: #b0b0b5; margin-top: 6px; }
-
-  /* Modal */
-  .modal-overlay {
-    position: fixed; inset: 0; background: rgba(0,0,0,0.35);
-    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-    display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 100;
+  .sw-name { flex: 1; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .sw-name input { width: 100%; padding: 6px 10px; font-size: 16px; border-radius: 10px; background: rgba(255,255,255,0.9); border: 1px solid var(--accent); font-weight: 600; font-family: inherit; color: var(--text); outline: none; }
+  .sw-time {
+    font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums;
+    padding: 6px 10px; min-width: 88px; text-align: center;
+    background: rgba(255,255,255,0.8); border: 1px solid rgba(0,0,0,0.08);
+    border-radius: 10px; flex-shrink: 0; color: var(--muted);
   }
-  .modal {
-    width: 100%; max-width: 440px; max-height: 85vh; display: flex; flex-direction: column;
-    background: #fff; border-radius: 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.25);
-    overflow: hidden; animation: pop 0.18s ease;
-  }
-  @keyframes pop { from { transform: scale(0.96); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-  .modal-header {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 16px 20px; border-bottom: 1px solid rgba(0,0,0,0.06);
-  }
-  .modal-title { font-size: 17px; font-weight: 700; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .modal-body { padding: 18px 20px; overflow-y: auto; flex: 1; }
-  .note-preview { font-size: 15px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
-  .note-preview:empty::after { content: "This note is empty."; color: var(--muted); font-style: italic; }
-  .editor-area { width: 100%; min-height: 220px; padding: 12px 14px; font-size: 16px; line-height: 1.5;
-    font-family: inherit; color: var(--text); background: rgba(0,0,0,0.03); border: 1px solid rgba(0,0,0,0.08);
-    border-radius: 12px; outline: none; resize: vertical; }
-  .editor-title { width: 100%; padding: 10px 14px; font-size: 16px; font-weight: 600; margin-bottom: 10px;
-    background: rgba(0,0,0,0.03); border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; outline: none; font-family: inherit; }
-  .modal-footer { display: flex; gap: 8px; justify-content: flex-end; padding: 14px 20px; border-top: 1px solid rgba(0,0,0,0.06); }
-  .btn {
-    padding: 10px 16px; border: none; border-radius: 12px; font-size: 14px; font-weight: 600;
-    cursor: pointer; font-family: inherit; transition: opacity 0.15s;
-  }
-  .btn:hover { opacity: 0.85; }
-  .btn.primary { background: var(--accent); color: #fff; }
-  .btn.ghost { background: rgba(0,0,0,0.06); color: var(--text); }
-  .btn.danger { background: rgba(255,59,48,0.1); color: var(--danger); }
+  .sw-time.running { color: var(--success); border-color: rgba(52,199,89,0.4); }
+  .sw-actions { display: flex; gap: 6px; flex-shrink: 0; }
 
   .toast {
     position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%);
@@ -183,11 +155,9 @@
     body { background: linear-gradient(160deg, #1c1c1e 0%, #000000 100%); }
     .tabs { background: rgba(255,255,255,0.06); }
     .tab.active { background: rgba(255,255,255,0.15); color: var(--text); box-shadow: none; }
-    .add-row input, .habit-value, .editor-area, .editor-title, .plan-area, .plan-preview { background: rgba(255,255,255,0.08); color: var(--text); border-color: rgba(255,255,255,0.12); }
-    .note-item:hover { background: rgba(255,255,255,0.1); }
-    .modal { background: #1c1c1e; }
-    .btn.ghost { background: rgba(255,255,255,0.08); color: var(--text); }
-    .btn.primary { background: #fff; color: #000; }
+    .add-row input, .habit-value, .plan-area, .plan-preview, .sw-name input, .sw-time { background: rgba(255,255,255,0.08); color: var(--text); border-color: rgba(255,255,255,0.12); }
+    .sw-time.running { color: var(--success); border-color: rgba(52,199,89,0.5); }
+    .sw-item:hover { background: rgba(255,255,255,0.1); }
     .add-btn { background: #fff; color: #000; }
     .result { background: #fff; color: #000; }
     .result .value.empty { color: rgba(0,0,0,0.35); }
@@ -200,12 +170,9 @@
     overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
   }
   #habits-list { flex: 0 0 auto; max-height: calc(4 * 56px + 3 * 10px); }
-  #notes-list { width: 100%; max-width: 100%; flex: 0 0 auto; }
+  #stopwatches-list { width: 100%; max-width: 100%; flex: 0 0 auto; }
   .add-row, .reset-btn, .final, .section-title { flex-shrink: 0; }
-  @media (max-width: 480px) {
-    .modal-overlay { padding: 10px; }
-    .modal { max-height: calc(100dvh - 20px); }
-  }
+
 
   /* Compact mobile: fits viewport, symmetric margins, no iOS input auto-zoom */
   @media (max-width: 480px) {
@@ -229,20 +196,19 @@
     .result { padding: 12px 16px; }
     .result .value { font-size: 22px; }
     .icon-btn { width: 30px; height: 30px; flex: 0 0 30px; font-size: 12px; }
-    .note-item { padding: 10px 12px; margin-bottom: 8px; }
-    .note-title { font-size: 15px; }
-    .editor-title, .editor-area { font-size: 16px; }
+    .sw-item { padding: 10px; margin-bottom: 8px; }
+    .sw-time { font-size: 15px; min-width: 74px; }
   }
 </style>
 </head>
 <body>
 <div class="card">
   <h1>Habit Tracker</h1>
-  <div class="subtitle">Daily habits &amp; notes</div>
+  <div class="subtitle">Daily habits, plan &amp; stopwatches</div>
 
   <div class="tabs">
     <div class="tab active" data-tab="tracker">Tracker</div>
-    <div class="tab" data-tab="notes">Notes</div>
+    <div class="tab" data-tab="time">Time</div>
   </div>
 
   <div class="panel active" id="panel-tracker">
@@ -272,33 +238,12 @@
     
 
 
-  <div class="panel" id="panel-notes">
-    <div class="section-title">Your notes</div>
-    <div id="notes-list"></div>
+  <div class="panel" id="panel-time">
+    <div class="section-title">Stopwatches</div>
+    <div id="stopwatches-list"></div>
     <div class="add-row">
-      <input type="text" id="new-note-title" placeholder="New note title" maxlength="120">
-      <button class="add-btn" id="add-note-btn">Add</button>
-    </div>
-  </div>
-</div>
-
-<div class="modal-overlay" id="note-modal" style="display:none;">
-  <div class="modal">
-    <div class="modal-header">
-      <div class="modal-title" id="modal-title"></div>
-      <button class="icon-btn" id="modal-close" title="Close">&times;</button>
-    </div>
-    <div class="modal-body">
-      <div class="note-preview" id="modal-preview"></div>
-      <div id="modal-editor" style="display:none;">
-        <input class="editor-title" id="edit-title" maxlength="120" placeholder="Title">
-        <textarea class="editor-area" id="edit-content" placeholder="Write your note..."></textarea>
-      </div>
-    </div>
-    <div class="modal-footer" id="modal-footer">
-      <button class="btn ghost" id="btn-edit">Edit</button>
-      <button class="btn danger" id="btn-delete-note">Delete</button>
-      <button class="btn primary" id="btn-save" style="display:none;">Save</button>
+      <input type="text" id="new-stopwatch-name" placeholder="New stopwatch name" maxlength="60">
+      <button class="add-btn" id="add-stopwatch-btn">Add</button>
     </div>
   </div>
 </div>
@@ -458,111 +403,147 @@
     } catch(e) { toast('Error: ' + e.message); }
   });
 
-  // Notes
-  var notes = [];
-  var currentNote = null;
+  // Stopwatches
+  var stopwatches = [];
 
-  async function loadNotes() {
+  function fmtTime(ms) {
+    var total = Math.max(0, Math.floor(ms / 1000));
+    var h = Math.floor(total / 3600);
+    var m = Math.floor((total % 3600) / 60);
+    var s = total % 60;
+    function p2(n) { return (n < 10 ? '0' : '') + n; }
+    return (h > 0 ? h + ':' + p2(m) : String(m)) + ':' + p2(s);
+  }
+
+  function swCurrentMs(sw) {
+    return sw.running ? sw.elapsed_ms + (Date.now() - sw.started_at) : sw.elapsed_ms;
+  }
+
+  async function loadStopwatches() {
     try {
-      var res = await fetch('/api/notes');
+      var res = await fetch('/api/stopwatches');
       var data = await res.json();
-      notes = data.notes || [];
-      renderNotes();
+      stopwatches = data.stopwatches || [];
+      renderStopwatches();
     } catch(e) { toast('Error: ' + e.message); }
   }
 
-  function renderNotes() {
-    var list = document.getElementById('notes-list');
-    if (!notes.length) {
-      list.innerHTML = '<div class="empty-hint">No notes yet. Add one below.</div>';
+  function renderStopwatches() {
+    var list = document.getElementById('stopwatches-list');
+    if (!stopwatches.length) {
+      list.innerHTML = '<div class="empty-hint">No stopwatches yet. Add one below.</div>';
       return;
     }
-    list.innerHTML = notes.map(function(n) {
-      var snippet = (n.content || '').replace(/\s+/g, ' ').trim();
-      return '<div class="note-item" onclick="openNote(' + n.id + ')">' +
-        '<div class="note-title">' + escapeHtml(n.title) + '</div>' +
-        (snippet ? '<div class="note-snippet">' + escapeHtml(snippet) + '</div>' : '') +
-        '<div class="note-meta">' + escapeHtml(n.updated_at || '') + '</div>' +
+    list.innerHTML = stopwatches.map(function(sw) {
+      return '<div class="sw-item" id="sw-item-' + sw.id + '">' +
+        '<div class="sw-name" id="sw-name-' + sw.id + '">' + escapeHtml(sw.name) + '</div>' +
+        '<span class="sw-time' + (sw.running ? ' running' : '') + '" id="sw-time-' + sw.id + '">' + fmtTime(swCurrentMs(sw)) + '</span>' +
+        '<div class="sw-actions">' +
+          '<button class="icon-btn" title="' + (sw.running ? 'Pause' : 'Start') + '" onclick="toggleSw(' + sw.id + ')">' + (sw.running ? '&#10074;&#10074;' : '&#9654;') + '</button>' +
+          '<button class="icon-btn" title="Reset" onclick="resetSw(' + sw.id + ')">&#8635;</button>' +
+          '<button class="icon-btn" title="Rename" onclick="renameSw(' + sw.id + ')">&#9998;</button>' +
+          '<button class="icon-btn danger" title="Delete" onclick="deleteSw(' + sw.id + ')">&#128465;</button>' +
+        '</div>' +
       '</div>';
     }).join('');
   }
 
-  window.openNote = function(id) {
-    currentNote = notes.find(function(n) { return n.id === id; });
-    if (!currentNote) return;
-    document.getElementById('modal-title').textContent = currentNote.title;
-    document.getElementById('modal-preview').innerHTML = escapeHtml(currentNote.content || '');
-    document.getElementById('modal-preview').style.display = 'block';
-    document.getElementById('modal-editor').style.display = 'none';
-    document.getElementById('btn-edit').style.display = 'inline-block';
-    document.getElementById('btn-save').style.display = 'none';
-    document.getElementById('btn-delete-note').style.display = 'inline-block';
-    document.getElementById('note-modal').style.display = 'flex';
-  };
+  // Live tick — running watches count from server epoch, so no drift
+  setInterval(function() {
+    stopwatches.forEach(function(sw) {
+      var el = document.getElementById('sw-time-' + sw.id);
+      if (el && sw.running) el.textContent = fmtTime(swCurrentMs(sw));
+    });
+  }, 250);
 
-  document.getElementById('btn-edit').addEventListener('click', function() {
-    if (!currentNote) return;
-    document.getElementById('modal-preview').style.display = 'none';
-    document.getElementById('modal-editor').style.display = 'block';
-    document.getElementById('edit-title').value = currentNote.title;
-    document.getElementById('edit-content').value = currentNote.content || '';
-    document.getElementById('btn-edit').style.display = 'none';
-    document.getElementById('btn-save').style.display = 'inline-block';
-    document.getElementById('edit-content').focus();
-  });
-
-  document.getElementById('btn-save').addEventListener('click', async function() {
-    if (!currentNote) return;
-    var title = document.getElementById('edit-title').value.trim();
-    var content = document.getElementById('edit-content').value;
-    if (!title) { toast('Title is required'); return; }
+  window.toggleSw = async function(id) {
+    var sw = stopwatches.find(function(s) { return s.id === id; });
+    if (!sw) return;
     try {
-      var res = await fetch('/api/notes/' + currentNote.id, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: title, content: content })
-      });
+      var res = await fetch('/api/stopwatches/' + id + '/' + (sw.running ? 'pause' : 'start'), { method: 'POST' });
       var data = await res.json();
       if (data.success) {
-        currentNote.title = title; currentNote.content = content;
-        toast('Note saved'); closeNote(); renderNotes();
-      } else toast('Save failed');
+        var u = data.stopwatch;
+        sw.running = u.running; sw.elapsed_ms = u.elapsed_ms;
+        sw.started_at = u.started_at; sw.current_ms = swCurrentMs(sw);
+        renderStopwatches();
+      } else toast('Failed');
     } catch(e) { toast('Error: ' + e.message); }
-  });
+  };
 
-  document.getElementById('btn-delete-note').addEventListener('click', async function() {
-    if (!currentNote) return;
-    if (!confirm('Delete note "' + currentNote.title + '"?')) return;
+  window.resetSw = async function(id) {
+    var sw = stopwatches.find(function(s) { return s.id === id; });
+    if (!sw) return;
+    if (!confirm('Reset stopwatch "' + sw.name + '" to zero?')) return;
     try {
-      var res = await fetch('/api/notes/' + currentNote.id, { method: 'DELETE' });
+      var res = await fetch('/api/stopwatches/' + id + '/reset', { method: 'POST' });
       var data = await res.json();
-      if (data.success) { toast('Deleted'); closeNote(); await loadNotes(); }
+      if (data.success) {
+        var u = data.stopwatch;
+        sw.running = u.running; sw.elapsed_ms = u.elapsed_ms;
+        sw.started_at = u.started_at; sw.current_ms = 0;
+        renderStopwatches();
+        toast('Reset');
+      } else toast('Reset failed');
+    } catch(e) { toast('Error: ' + e.message); }
+  };
+
+  window.renameSw = function(id) {
+    var sw = stopwatches.find(function(s) { return s.id === id; });
+    if (!sw) return;
+    var nameEl = document.getElementById('sw-name-' + id);
+    if (!nameEl) return;
+    nameEl.innerHTML = '<input type="text" value="' + escapeHtml(sw.name) + '" maxlength="60" id="sw-rename-input-' + id + '">';
+    var input = document.getElementById('sw-rename-input-' + id);
+    input.focus(); input.select();
+    var done = async function() {
+      var newName = input.value.trim();
+      if (!newName || newName === sw.name) { renderStopwatches(); return; }
+      sw.name = newName;
+      try {
+        await fetch('/api/stopwatches/' + id, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: newName })
+        });
+        toast('Renamed');
+      } catch(e) { toast('Error: ' + e.message); }
+      renderStopwatches();
+    };
+    input.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+      if (e.key === 'Escape') { renderStopwatches(); }
+    });
+    input.addEventListener('blur', done);
+  };
+
+  window.deleteSw = async function(id) {
+    var sw = stopwatches.find(function(s) { return s.id === id; });
+    if (!sw) return;
+    if (!confirm('Delete stopwatch "' + sw.name + '"?')) return;
+    try {
+      var res = await fetch('/api/stopwatches/' + id, { method: 'DELETE' });
+      var data = await res.json();
+      if (data.success) { stopwatches = stopwatches.filter(function(s) { return s.id !== id; }); renderStopwatches(); toast('Deleted'); }
       else toast('Delete failed');
     } catch(e) { toast('Error: ' + e.message); }
-  });
+  };
 
-  function closeNote() {
-    document.getElementById('note-modal').style.display = 'none';
-    currentNote = null;
-  }
-  document.getElementById('modal-close').addEventListener('click', closeNote);
-  document.getElementById('note-modal').addEventListener('click', function(e) {
-    if (e.target === this) closeNote();
-  });
-
-  document.getElementById('add-note-btn').addEventListener('click', async function() {
-    var input = document.getElementById('new-note-title');
-    var title = input.value.trim() || 'New Note';
+  document.getElementById('add-stopwatch-btn').addEventListener('click', async function() {
+    var input = document.getElementById('new-stopwatch-name');
+    var name = input.value.trim();
+    if (!name) { toast('Enter a stopwatch name'); return; }
     try {
-      var res = await fetch('/api/notes', {
+      var res = await fetch('/api/stopwatches', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: title, content: '' })
+        body: JSON.stringify({ name: name })
       });
       var data = await res.json();
-      if (data.success) { input.value = ''; await loadNotes(); toast('Note created'); openNote(data.note.id); document.getElementById('btn-edit').click(); }
+      if (data.success) { input.value = ''; stopwatches.push(data.stopwatch); renderStopwatches(); toast('Stopwatch added'); }
+      else toast('Add failed');
     } catch(e) { toast('Error: ' + e.message); }
   });
-  document.getElementById('new-note-title').addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') document.getElementById('add-note-btn').click();
+  document.getElementById('new-stopwatch-name').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') document.getElementById('add-stopwatch-btn').click();
   });
 
   // Daily plan (persists even after reset)
@@ -668,7 +649,7 @@
 
   // Init
   loadHabits();
-  loadNotes();
+  loadStopwatches();
   loadPlan();
 </script>
 </body>
