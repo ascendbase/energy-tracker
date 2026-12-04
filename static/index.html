@@ -31,7 +31,7 @@
     width: 100%; max-width: 440px; height: calc(100% - 48px); max-height: 780px; background: var(--glass);
     backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%);
     border: 1px solid var(--glass-border); border-radius: var(--radius);
-    box-shadow: var(--shadow); padding: 32px 28px; overflow: hidden;
+    box-shadow: var(--shadow); padding: 32px 28px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
     display: flex; flex-direction: column;
   }
   h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.5px; margin-bottom: 4px; }
@@ -43,9 +43,13 @@
     transition: background 0.2s, color 0.2s; user-select: none;
   }
   .tab.active { background: #fff; color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
-  .panel { display: none; overflow: hidden; flex: 1; min-height: 0; flex-direction: column; }
+  .panel { display: none; flex-direction: column; }
   .panel.active { display: flex; }
   .section-title { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px; }
+  /* Daily plan */
+  .plan-area { width: 100%; height: auto; min-height: 44px; padding: 10px 14px; font-size: 15px; line-height: 1.5; font-family: inherit; color: var(--text); background: rgba(255,255,255,0.8); border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; outline: none; resize: none; overflow: hidden; flex-shrink: 0; }
+  .plan-area:focus { border-color: rgba(0,0,0,0.35); }
+  .plan-area::placeholder { color: var(--muted); }
 
   /* Tracker habits */
   .habit-item {
@@ -175,13 +179,13 @@
     .toast { background: #fff; color: #000; }
   }
 
-  /* App-shell layout: page never scrolls, lists scroll internally */
-  #habits-list, #notes-list {
-    flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  /* App-shell layout: whole page scrolls, habits list scrolls internally */
+  #habits-list {
+    flex: 0 0 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
     overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
   }
-  #habits-list { max-height: calc(4 * 56px + 3 * 10px); }
-  #notes-list { width: 100%; max-width: 100%; }
+  #habits-list { flex: 0 0 auto; max-height: calc(4 * 56px + 3 * 10px); }
+  #notes-list { width: 100%; max-width: 100%; flex: 0 0 auto; }
   .add-row, .reset-btn, .final, .section-title { flex-shrink: 0; }
   @media (max-width: 480px) {
     .modal-overlay { padding: 10px; }
@@ -227,6 +231,10 @@
   </div>
 
   <div class="panel active" id="panel-tracker">
+    
+
+    
+
     <div class="section-title">Today's habits</div>
     <div id="habits-list"></div>
     <div class="add-row">
@@ -240,7 +248,13 @@
         <span class="value empty" id="ts">&mdash;</span>
       </div>
     </div>
+    <div class="section-title" style="margin-top: 14px;">Daily plan</div>
+    <textarea class="plan-area" id="daily-plan" placeholder="Write your plan for today..." maxlength="5000" spellcheck="false"></textarea>
+
   </div>
+    
+    
+
 
   <div class="panel" id="panel-notes">
     <div class="section-title">Your notes</div>
@@ -535,9 +549,49 @@
     if (e.key === 'Enter') document.getElementById('add-note-btn').click();
   });
 
+  // Daily plan (persists even after reset)
+  var planSaveTimer = null;
+  var planArea = document.getElementById('daily-plan');
+
+  async function loadPlan() {
+    try {
+      var res = await fetch('/api/plan');
+      var data = await res.json();
+      if (planArea.value === '') planArea.value = data.text || '';
+      autoSizePlan();
+    } catch(e) { console.error(e); }
+  }
+
+  function autoSizePlan() {
+    planArea.style.height = 'auto';
+    planArea.style.height = planArea.scrollHeight + 'px';
+  }
+
+  async function savePlan() {
+    try {
+      var res = await fetch('/api/plan', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: planArea.value })
+      });
+      var data = await res.json();
+      if (!data.success) toast('Plan save failed');
+    } catch(e) { toast('Error: ' + e.message); }
+  }
+
+  planArea.addEventListener('input', function() {
+    clearTimeout(planSaveTimer);
+    autoSizePlan();
+    planSaveTimer = setTimeout(savePlan, 800);
+  });
+  planArea.addEventListener('blur', function() {
+    clearTimeout(planSaveTimer);
+    savePlan();
+  });
+
   // Init
   loadHabits();
   loadNotes();
+  loadPlan();
 </script>
 </body>
 </html>

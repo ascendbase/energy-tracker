@@ -117,6 +117,24 @@ def reset_habits():
     return {"success": True, "reset": count}
 
 
+# ── API: Daily plan ───────────────────────────────────────────────
+
+class DailyPlanRequest(BaseModel):
+    text: str
+
+
+@app.get("/api/plan")
+def get_plan():
+    """Get the saved daily plan text (persists across resets)."""
+    return {"text": db.get_daily_plan()}
+
+
+@app.put("/api/plan")
+def save_plan(req: DailyPlanRequest):
+    """Save the daily plan text."""
+    return {"success": True, "text": db.set_daily_plan(req.text)}
+
+
 # ── API: Notes CRUD ───────────────────────────────────────────────
 
 class NoteCreateRequest(BaseModel):

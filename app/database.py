@@ -124,6 +124,14 @@ def init_db():
                 updated_at TEXT NOT NULL DEFAULT (datetime('now'))
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS daily_plan (
+                id         INTEGER PRIMARY KEY CHECK (id = 1),
+                content    TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )
+        """)
+        conn.execute("INSERT OR IGNORE INTO daily_plan (id, content) VALUES (1, '')")
         # Seed default habits on a fresh database
         count = conn.execute("SELECT COUNT(*) FROM habits").fetchone()[0]
         if count == 0:
@@ -219,6 +227,24 @@ def search_notes(query: str) -> list[dict]:
             "SELECT * FROM notes WHERE title LIKE ? OR content LIKE ? ORDER BY updated_at DESC",
             (pattern, pattern)
         )
+
+
+def get_daily_plan() -> str:
+    """Return today's daily plan text ('' if none saved)."""
+    with get_conn() as conn:
+        row = _fetch_one(conn, "SELECT content FROM daily_plan WHERE id = 1")
+        return row["content"] if row else ""
+
+
+def set_daily_plan(text: str) -> str:
+    """Save the daily plan text (single-row upsert)."""
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO daily_plan (id, content, updated_at) VALUES (1, ?, datetime('now')) "
+            "ON CONFLICT(id) DO UPDATE SET content = excluded.content, updated_at = datetime('now')",
+            (text,)
+        )
+        return text
 
 
 def set_habit_value(habit_id: int, value: float | None) -> dict | None:
