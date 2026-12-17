@@ -142,6 +142,22 @@ def init_db():
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS main_trackers (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                name       TEXT NOT NULL,
+                value      REAL,
+                position   INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS settings (
+                key   TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )
+        """)
+        conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('multiplier_divisor', '20')")
         conn.execute("INSERT OR IGNORE INTO daily_plan (id, content) VALUES (1, '')")
         # Seed default habits on a fresh database
         count = conn.execute("SELECT COUNT(*) FROM habits").fetchone()[0]
@@ -179,6 +195,70 @@ def rename_habit(habit_id: int, name: str) -> dict | None:
     with get_conn() as conn:
         conn.execute("UPDATE habits SET name = ? WHERE id = ?", (name, habit_id))
         return _fetch_one(conn, "SELECT id, name, value FROM habits WHERE id = ?", (habit_id,))
+
+# ── Main trackers (main score list) ───────────────────────────────
+
+def get_main_trackers() -> list[dict]:
+    with get_conn() as conn:
+        return _fetch_all(
+            conn,
+            "SELECT id, name, value FROM main_trackers ORDER BY position, id"
+        )
+
+
+def create_main_tracker(name: str) -> dict:
+    with get_conn() as conn:
+        pos = conn.execute(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM main_trackers"
+        ).fetchone()[0]
+        cur = conn.execute(
+            "INSERT INTO main_trackers (name, position) VALUES (?, ?)", (name, pos)
+        )
+        return _fetch_one(conn, "SELECT id, name, value FROM main_trackers WHERE id = ?", (cur.lastrowid,))
+
+
+def rename_main_tracker(tracker_id: int, name: str) -> dict | None:
+    with get_conn() as conn:
+        conn.execute("UPDATE main_trackers SET name = ? WHERE id = ?", (name, tracker_id))
+        return _fetch_one(conn, "SELECT id, name, value FROM main_trackers WHERE id = ?", (tracker_id,))
+
+
+def set_main_tracker_value(tracker_id: int, value: float | None) -> dict | None:
+    with get_conn() as conn:
+        conn.execute("UPDATE main_trackers SET value = ? WHERE id = ?", (value, tracker_id))
+        return _fetch_one(conn, "SELECT id, name, value FROM main_trackers WHERE id = ?", (tracker_id,))
+
+
+def delete_main_tracker(tracker_id: int) -> bool:
+    with get_conn() as conn:
+        cur = conn.execute("DELETE FROM main_trackers WHERE id = ?", (tracker_id,))
+        return cur.rowcount > 0
+
+
+def reset_main_trackers() -> int:
+    """Clear all main tracker values (trackers themselves are kept)."""
+    with get_conn() as conn:
+        cur = conn.execute("UPDATE main_trackers SET value = NULL")
+        return cur.rowcount
+
+
+# ── Settings (custom multiplier divisor) ──────────────────────────
+
+def get_setting(key: str, default: str = "") -> str:
+    with get_conn() as conn:
+        row = _fetch_one(conn, "SELECT value FROM settings WHERE key = ?", (key,))
+        return row["value"] if row else default
+
+
+def set_setting(key: str, value: str) -> str:
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, value)
+        )
+        return value
+
 
 # ── Notes CRUD ────────────────────────────────────────────────────
 

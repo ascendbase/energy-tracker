@@ -117,6 +117,93 @@ def reset_habits():
     return {"success": True, "reset": count}
 
 
+# ── API: Main trackers (main score) ───────────────────────────────
+
+class MainTrackerCreateRequest(BaseModel):
+    name: str
+
+
+class MainTrackerRenameRequest(BaseModel):
+    name: str
+
+
+class MainTrackerValueRequest(BaseModel):
+    value: Optional[float] = None
+
+
+@app.get("/api/main-trackers")
+def list_main_trackers():
+    """Get all main-score trackers with their current values."""
+    return {"trackers": db.get_main_trackers()}
+
+
+@app.post("/api/main-trackers")
+def add_main_tracker(req: MainTrackerCreateRequest):
+    name = req.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Tracker name cannot be empty")
+    tracker = db.create_main_tracker(name)
+    return {"success": True, "tracker": tracker}
+
+
+@app.patch("/api/main-trackers/{tracker_id}")
+def rename_main_tracker(tracker_id: int, req: MainTrackerRenameRequest):
+    name = req.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Tracker name cannot be empty")
+    tracker = db.rename_main_tracker(tracker_id, name)
+    if not tracker:
+        raise HTTPException(status_code=404, detail=f"Tracker {tracker_id} not found")
+    return {"success": True, "tracker": tracker}
+
+
+@app.put("/api/main-trackers/{tracker_id}/value")
+def update_main_tracker_value(tracker_id: int, req: MainTrackerValueRequest):
+    """Set (or clear, with null) a main tracker's value."""
+    tracker = db.set_main_tracker_value(tracker_id, req.value)
+    if not tracker:
+        raise HTTPException(status_code=404, detail=f"Tracker {tracker_id} not found")
+    return {"success": True, "tracker": tracker}
+
+
+@app.delete("/api/main-trackers/{tracker_id}")
+def remove_main_tracker(tracker_id: int):
+    deleted = db.delete_main_tracker(tracker_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Tracker {tracker_id} not found")
+    return {"success": True}
+
+
+@app.post("/api/main-trackers/reset")
+def reset_main_trackers():
+    """Reset all main tracker values (tracker list is kept)."""
+    count = db.reset_main_trackers()
+    return {"success": True, "reset": count}
+
+
+# ── API: Settings ─────────────────────────────────────────────────
+
+class SettingRequest(BaseModel):
+    value: str
+
+
+@app.get("/api/settings/multiplier-divisor")
+def get_multiplier_divisor():
+    return {"value": db.get_setting("multiplier_divisor", "20")}
+
+
+@app.put("/api/settings/multiplier-divisor")
+def set_multiplier_divisor(req: SettingRequest):
+    raw = req.value.strip()
+    try:
+        val = float(raw)
+        if val <= 0:
+            raise ValueError
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Divisor must be a positive number")
+    return {"success": True, "value": db.set_setting("multiplier_divisor", raw)}
+
+
 # ── API: Daily plan ───────────────────────────────────────────────
 
 class DailyPlanRequest(BaseModel):

@@ -106,6 +106,12 @@
   .reset-btn:hover { background: rgba(52,199,89,0.22); }
   .empty-hint { font-size: 14px; color: var(--muted); text-align: center; padding: 18px 0; }
 
+  /* Multiplier / main score sections */
+  .divisor-input { width: 64px; padding: 4px 8px; font-size: 14px; font-weight: 600; text-align: center; background: rgba(255,255,255,0.8); border: 1px solid rgba(0,0,0,0.08); border-radius: 8px; outline: none; font-family: inherit; color: var(--text); }
+  .divisor-input:focus { border-color: rgba(0,0,0,0.35); }
+  .score-chip { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: none; letter-spacing: 0; background: rgba(0,0,0,0.06); padding: 3px 10px; border-radius: 999px; }
+  .score-chip.empty { opacity: 0.5; }
+
   /* Final TS */
   .final { margin-top: 18px; }
   .result {
@@ -135,6 +141,22 @@
   .sw-time.running { color: var(--success); border-color: rgba(52,199,89,0.4); }
   .sw-actions { display: flex; gap: 6px; flex-shrink: 0; }
 
+  .header-row { display: flex; justify-content: space-between; align-items: center; }
+  .settings-btn { width: 38px; height: 38px; flex: 0 0 38px; border-radius: 12px; font-size: 17px; }
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.35); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+    display: none; align-items: center; justify-content: center; z-index: 100; padding: 20px;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    width: 100%; max-width: 360px; background: var(--panel-bg); backdrop-filter: blur(40px) saturate(180%); -webkit-backdrop-filter: blur(40px) saturate(180%);
+    border: 1px solid var(--glass-border); border-radius: 18px; box-shadow: var(--shadow); overflow: hidden;
+  }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; font-size: 16px; font-weight: 700; }
+  .modal-body { padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .setting-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .setting-label { font-size: 14px; font-weight: 600; }
+
   .toast {
     position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%);
     background: var(--accent); color: #fff; font-size: 14px; font-weight: 600;
@@ -155,7 +177,7 @@
     body { background: linear-gradient(160deg, #1c1c1e 0%, #000000 100%); }
     .tabs { background: rgba(255,255,255,0.06); }
     .tab.active { background: rgba(255,255,255,0.15); color: var(--text); box-shadow: none; }
-    .add-row input, .habit-value, .plan-area, .plan-preview, .sw-name input, .sw-time { background: rgba(255,255,255,0.08); color: var(--text); border-color: rgba(255,255,255,0.12); }
+    .add-row input, .habit-value, .plan-area, .plan-preview, .sw-name input, .sw-time, .divisor-input { background: rgba(255,255,255,0.08); color: var(--text); border-color: rgba(255,255,255,0.12); }
     .sw-time.running { color: var(--success); border-color: rgba(52,199,89,0.5); }
     .sw-item:hover { background: rgba(255,255,255,0.1); }
     .add-btn { background: #fff; color: #000; }
@@ -170,6 +192,7 @@
     overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
   }
   #habits-list { flex: 0 0 auto; max-height: calc(4 * 56px + 3 * 10px); }
+  #main-trackers-list { width: 100%; max-width: 100%; flex: 0 0 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; max-height: calc(4 * 56px + 3 * 10px); }
   #stopwatches-list { width: 100%; max-width: 100%; flex: 0 0 auto; }
   .add-row, .reset-btn, .final, .section-title { flex-shrink: 0; }
 
@@ -203,7 +226,10 @@
 </head>
 <body>
 <div class="card">
-  <h1>Habit Tracker</h1>
+  <div class="header-row">
+    <h1>Habit Tracker</h1>
+    <button class="icon-btn settings-btn" id="settings-btn" title="Settings">&#9881;</button>
+  </div>
   <div class="subtitle">Daily habits, plan &amp; stopwatches</div>
 
   <div class="tabs">
@@ -216,10 +242,23 @@
 
     
 
-    <div class="section-title">Today's habits</div>
+    <div class="section-title" style="display:flex; justify-content:space-between; align-items:center;">
+      <span>Multiplier score</span>
+      <span style="display:flex; gap:6px; align-items:center;">
+        <span class="score-chip" id="multiplier-sum">&mdash;</span>
+        <span class="score-chip" id="multiplier-score">&mdash;</span>
+      </span>
+    </div>
+    <div id="main-trackers-list"></div>
+    <div class="add-row">
+      <input type="text" id="new-main-tracker-name" placeholder="New multiplier tracker" maxlength="60">
+      <button class="add-btn" id="add-main-tracker-btn">Add</button>
+    </div>
+
+    <div class="section-title" style="margin-top:14px;">Main score <span class="score-chip" id="main-score">&mdash;</span></div>
     <div id="habits-list"></div>
     <div class="add-row">
-      <input type="text" id="new-habit-name" placeholder="New habit name" maxlength="60">
+      <input type="text" id="new-habit-name" placeholder="New main tracker" maxlength="60">
       <button class="add-btn" id="add-habit-btn">Add</button>
     </div>
     <button class="reset-btn" id="reset-btn">Finished</button>
@@ -249,6 +288,18 @@
 </div>
 
 <div class="toast" id="toast"></div>
+
+<div class="modal-overlay" id="settings-modal">
+  <div class="modal">
+    <div class="modal-header">Settings <button class="icon-btn" id="settings-close-btn" title="Close">&times;</button></div>
+    <div class="modal-body">
+      <label class="setting-row" for="divisor-input">
+        <span class="setting-label">Multiplier divisor</span>
+        <input type="number" step="any" min="0" id="divisor-input" class="divisor-input" value="20">
+      </label>
+    </div>
+  </div>
+</div>
 <script>
   // Tabs
   var tabs = document.querySelectorAll('.tab');
@@ -281,8 +332,9 @@
     return Math.round((n + Number.EPSILON) * 100) / 100;
   }
 
-  // Habits
+  // Habits (multiplier score list)
   var habits = [];
+  var mainTrackers = [];
 
   async function loadHabits() {
     try {
@@ -312,13 +364,42 @@
     updateTotal();
   }
 
+  // Total = (multiplier sum ÷ divisor) × main sum
+  var divisor = 20;
+
+  function sumValues(arr) {
+    var sum = 0, any = false;
+    arr.forEach(function(t) {
+      if (t.value !== null && isFinite(t.value)) { sum += t.value; any = true; }
+    });
+    return { sum: sum, any: any };
+  }
+
   function updateTotal() {
     var ts = document.getElementById('ts');
-    var sum = 0, any = false;
-    habits.forEach(function(h) {
-      if (h.value !== null && isFinite(h.value)) { sum += h.value; any = true; }
-    });
-    if (any) { ts.textContent = fmt(sum); ts.classList.remove('empty'); }
+    var multEl = document.getElementById('multiplier-score');
+    var mainEl = document.getElementById('main-score');
+    var h = sumValues(habits);        // Main score list (existing trackers)
+    var m = sumValues(mainTrackers);  // Multiplier score list
+
+    // Multiplier score chips (raw sum and divided multiplier)
+    if (m.any) {
+      multEl.textContent = fmt(m.sum / divisor); multEl.classList.remove('empty');
+      var sumEl = document.getElementById('multiplier-sum');
+      sumEl.textContent = fmt(m.sum); sumEl.classList.remove('empty');
+    }
+    else {
+      multEl.textContent = '\u2014'; multEl.classList.add('empty');
+      var sumEl = document.getElementById('multiplier-sum');
+      sumEl.textContent = '\u2014'; sumEl.classList.add('empty');
+    }
+
+    // Main score chip
+    if (h.any) { mainEl.textContent = fmt(h.sum); mainEl.classList.remove('empty'); }
+    else { mainEl.textContent = '\u2014'; mainEl.classList.add('empty'); }
+
+    // Total = multiplier × main
+    if (h.any && m.any) { ts.textContent = fmt((h.sum / divisor) * m.sum); ts.classList.remove('empty'); }
     else { ts.textContent = '\u2014'; ts.classList.add('empty'); }
   }
 
@@ -394,14 +475,102 @@
   });
 
   document.getElementById('reset-btn').addEventListener('click', async function() {
-    if (!confirm('Reset all habit values for today?')) return;
+    if (!confirm('Reset all tracker values for today?')) return;
     try {
       var res = await fetch('/api/habits/reset', { method: 'POST' });
       var data = await res.json();
-      if (data.success) { habits.forEach(function(h) { h.value = null; }); renderHabits(); toast('Values reset'); }
+      var res2 = await fetch('/api/main-trackers/reset', { method: 'POST' });
+      var data2 = await res2.json();
+      if (data.success && data2.success) {
+        habits.forEach(function(h) { h.value = null; });
+        mainTrackers.forEach(function(t) { t.value = null; });
+        renderHabits(); renderMainTrackers(); toast('Values reset');
+      }
       else toast('Reset failed');
     } catch(e) { toast('Error: ' + e.message); }
   });
+
+  // Main trackers (main score list)
+  async function loadMainTrackers() {
+    try {
+      var res = await fetch('/api/main-trackers');
+      var data = await res.json();
+      mainTrackers = data.trackers || [];
+      renderMainTrackers();
+    } catch(e) { toast('Error: ' + e.message); }
+  }
+
+  function renderMainTrackers() {
+    var list = document.getElementById('main-trackers-list');
+    if (!mainTrackers.length) {
+      list.innerHTML = '<div class="empty-hint">No main trackers yet. Add one below.</div>';
+      updateTotal();
+      return;
+    }
+    list.innerHTML = mainTrackers.map(function(t) {
+      return '<div class="habit-item">' +
+        '<div class="habit-name" id="main-tracker-name-' + t.id + '">' + escapeHtml(t.name) + '</div>' +
+        '<input type="number" step="any" class="habit-value" value="' + (t.value === null ? '' : t.value) + '" ' +
+          'placeholder="0" onchange="setMainValue(' + t.id + ', this.value)">' +
+        '<button class="icon-btn" title="Rename" onclick="startRenameMain(' + t.id + ')">&#9998;</button>' +
+        '<button class="icon-btn danger" title="Delete" onclick="deleteMainTracker(' + t.id + ')">&#128465;</button>' +
+      '</div>';
+    }).join('');
+    updateTotal();
+  }
+
+  window.setMainValue = async function(id, val) {
+    var tracker = mainTrackers.find(function(t) { return t.id === id; });
+    if (!tracker) return;
+    tracker.value = val === '' ? null : parseFloat(val);
+    updateTotal();
+    try {
+      await fetch('/api/main-trackers/' + id + '/value', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: tracker.value })
+      });
+    } catch(e) { console.error(e); }
+  };
+
+  window.startRenameMain = function(id) {
+    var tracker = mainTrackers.find(function(t) { return t.id === id; });
+    if (!tracker) return;
+    var nameEl = document.getElementById('main-tracker-name-' + id);
+    if (!nameEl) return;
+    nameEl.innerHTML = '<input type="text" value="' + escapeHtml(tracker.name) + '" maxlength="60" id="main-rename-input-' + id + '">';
+    var input = document.getElementById('main-rename-input-' + id);
+    input.focus(); input.select();
+    var done = async function() {
+      var newName = input.value.trim();
+      if (!newName || newName === tracker.name) { renderMainTrackers(); return; }
+      tracker.name = newName;
+      try {
+        await fetch('/api/main-trackers/' + id, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: newName })
+        });
+        toast('Renamed');
+      } catch(e) { toast('Error: ' + e.message); }
+      renderMainTrackers();
+    };
+    input.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+      if (e.key === 'Escape') { renderMainTrackers(); }
+    });
+    input.addEventListener('blur', done);
+  };
+
+  window.deleteMainTracker = async function(id) {
+    var tracker = mainTrackers.find(function(t) { return t.id === id; });
+    if (!tracker) return;
+    if (!confirm('Delete tracker "' + tracker.name + '"?')) return;
+    try {
+      var res = await fetch('/api/main-trackers/' + id, { method: 'DELETE' });
+      var data = await res.json();
+      if (data.success) { mainTrackers = mainTrackers.filter(function(t) { return t.id !== id; }); renderMainTrackers(); toast('Deleted'); }
+      else toast('Delete failed');
+    } catch(e) { toast('Error: ' + e.message); }
+  };
 
   // Stopwatches
   var stopwatches = [];
@@ -563,6 +732,66 @@
     if (e.key === 'Enter') document.getElementById('add-stopwatch-btn').click();
   });
 
+  // Main tracker add button
+  document.getElementById('add-main-tracker-btn').addEventListener('click', async function() {
+    var input = document.getElementById('new-main-tracker-name');
+    var name = input.value.trim();
+    if (!name) { toast('Enter a tracker name'); return; }
+    try {
+      var res = await fetch('/api/main-trackers', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name })
+      });
+      var data = await res.json();
+      if (data.success) { input.value = ''; mainTrackers.push(data.tracker); renderMainTrackers(); toast('Tracker added'); }
+      else toast('Add failed');
+    } catch(e) { toast('Error: ' + e.message); }
+  });
+  document.getElementById('new-main-tracker-name').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') document.getElementById('add-main-tracker-btn').click();
+  });
+
+  // Divisor (custom multiplier variable, persisted server-side)
+  async function loadDivisor() {
+    try {
+      var res = await fetch('/api/settings/multiplier-divisor');
+      var data = await res.json();
+      var v = parseFloat(data.value);
+      if (isFinite(v) && v > 0) {
+        divisor = v;
+        document.getElementById('divisor-input').value = data.value;
+      }
+      updateTotal();
+    } catch(e) { console.error(e); }
+  }
+
+  async function saveDivisor() {
+    var input = document.getElementById('divisor-input');
+    var v = parseFloat(input.value);
+    if (!isFinite(v) || v <= 0) { toast('Divisor must be positive'); input.value = divisor; return; }
+    divisor = v;
+    updateTotal();
+    try {
+      await fetch('/api/settings/multiplier-divisor', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: input.value })
+      });
+    } catch(e) { toast('Error: ' + e.message); }
+  }
+  document.getElementById('divisor-input').addEventListener('change', saveDivisor);
+
+  // Settings modal
+  var settingsModal = document.getElementById('settings-modal');
+  document.getElementById('settings-btn').addEventListener('click', function() {
+    settingsModal.classList.add('open');
+  });
+  document.getElementById('settings-close-btn').addEventListener('click', function() {
+    settingsModal.classList.remove('open');
+  });
+  settingsModal.addEventListener('click', function(e) {
+    if (e.target === settingsModal) settingsModal.classList.remove('open');
+  });
+
   // Daily plan (persists even after reset)
   var planSaveTimer = null;
   var planArea = document.getElementById('daily-plan');
@@ -666,6 +895,8 @@
 
   // Init
   loadHabits();
+  loadMainTrackers();
+  loadDivisor();
   loadStopwatches();
   loadPlan();
 </script>
