@@ -6,6 +6,9 @@ Vercel:     api/index.py imports `app` from here
 """
 
 import os
+from datetime import datetime
+from fastapi import FastAPI, HTTPException
+import os
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
@@ -181,6 +184,47 @@ def reset_main_trackers():
     return {"success": True, "reset": count}
 
 
+# ── API: Daily total history (logs) ───────────────────────────────
+
+class DailyTotalSaveRequest(BaseModel):
+    value: float
+    date: Optional[str] = None  # YYYY-MM-DD; defaults to server date
+
+
+class DailyTotalUpdateRequest(BaseModel):
+    value: float
+
+
+@app.get("/api/totals")
+def list_daily_totals():
+    """All saved daily TOTAL scores, newest first."""
+    return {"totals": db.get_daily_totals()}
+
+
+@app.post("/api/totals")
+def save_daily_total(req: DailyTotalSaveRequest):
+    date = (req.date or "").strip() or datetime.now().strftime("%Y-%m-%d")
+    entry = db.save_daily_total(date, req.value)
+    return {"success": True, "total": entry}
+
+
+@app.patch("/api/totals/{entry_id}")
+def edit_daily_total(entry_id: int, req: DailyTotalUpdateRequest):
+    entry = db.update_daily_total(entry_id, req.value)
+    if not entry:
+        raise HTTPException(status_code=404, detail=f"Total {entry_id} not found")
+    return {"success": True, "total": entry}
+
+
+@app.delete("/api/totals/{entry_id}")
+def remove_daily_total(entry_id: int):
+    deleted = db.delete_daily_total(entry_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Total {entry_id} not found")
+    return {"success": True}
+
+
+# ── API: Settings ─────────────────────────────────────────────────
 # ── API: Settings ─────────────────────────────────────────────────
 
 class SettingRequest(BaseModel):

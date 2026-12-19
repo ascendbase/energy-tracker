@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -157,6 +157,17 @@
   .setting-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .setting-label { font-size: 14px; font-weight: 600; }
 
+  /* Daily total logs */
+  .log-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px; background: var(--panel-bg);
+    border: 1px solid var(--panel-border); border-radius: 14px; margin-bottom: 10px; height: 56px; flex-shrink: 0; overflow: hidden;
+  }
+  .log-date { flex: 1; font-size: 15px; font-weight: 600; min-width: 0; }
+  .log-value { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 6px 10px; min-width: 70px; text-align: center; background: rgba(255,255,255,0.8); border: 1px solid rgba(0,0,0,0.08); border-radius: 10px; flex-shrink: 0; }
+  .log-value input { width: 100%; padding: 4px 6px; font-size: 15px; font-weight: 700; text-align: center; background: rgba(255,255,255,0.9); border: 1px solid var(--accent); border-radius: 8px; font-family: inherit; color: var(--text); outline: none; }
+  #logs-list { width: 100%; max-width: 100%; flex: 0 0 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; max-height: calc(6 * 56px + 5 * 10px); }
+
   .toast {
     position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%);
     background: var(--accent); color: #fff; font-size: 14px; font-weight: 600;
@@ -235,6 +246,7 @@
   <div class="tabs">
     <div class="tab active" data-tab="tracker">Tracker</div>
     <div class="tab" data-tab="time">Time</div>
+    <div class="tab" data-tab="logs">Logs</div>
   </div>
 
   <div class="panel active" id="panel-tracker">
@@ -284,6 +296,11 @@
       <input type="text" id="new-stopwatch-name" placeholder="New stopwatch name" maxlength="60">
       <button class="add-btn" id="add-stopwatch-btn">Add</button>
     </div>
+  </div>
+
+  <div class="panel" id="panel-logs">
+    <div class="section-title">Daily total history</div>
+    <div id="logs-list"></div>
   </div>
 </div>
 
@@ -375,6 +392,13 @@
     return { sum: sum, any: any };
   }
 
+  function computeTotal() {
+    var h = sumValues(habits);        // Main score list (existing trackers)
+    var m = sumValues(mainTrackers);  // Multiplier score list
+    if (h.any && m.any) return (m.sum / divisor) * h.sum;
+    return null;
+  }
+
   function updateTotal() {
     var ts = document.getElementById('ts');
     var multEl = document.getElementById('multiplier-score');
@@ -447,7 +471,6 @@
   window.deleteHabit = async function(id) {
     var habit = habits.find(function(h) { return h.id === id; });
     if (!habit) return;
-    if (!confirm('Delete habit "' + habit.name + '"?')) return;
     try {
       var res = await fetch('/api/habits/' + id, { method: 'DELETE' });
       var data = await res.json();
@@ -475,7 +498,18 @@
   });
 
   document.getElementById('reset-btn').addEventListener('click', async function() {
-    if (!confirm('Reset all tracker values for today?')) return;
+    // Save the current TOTAL into the daily history (if any values were entered)
+    var t = computeTotal();
+    if (t !== null) {
+      try {
+        var today = new Date();
+        var dateStr = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+        await fetch('/api/totals', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ value: t, date: dateStr })
+        });
+      } catch(e) { console.error(e); }
+    }
     try {
       var res = await fetch('/api/habits/reset', { method: 'POST' });
       var data = await res.json();
@@ -484,7 +518,7 @@
       if (data.success && data2.success) {
         habits.forEach(function(h) { h.value = null; });
         mainTrackers.forEach(function(t) { t.value = null; });
-        renderHabits(); renderMainTrackers(); toast('Values reset');
+        renderHabits(); renderMainTrackers(); loadTotals(); toast('Total saved & values reset');
       }
       else toast('Reset failed');
     } catch(e) { toast('Error: ' + e.message); }
@@ -563,7 +597,6 @@
   window.deleteMainTracker = async function(id) {
     var tracker = mainTrackers.find(function(t) { return t.id === id; });
     if (!tracker) return;
-    if (!confirm('Delete tracker "' + tracker.name + '"?')) return;
     try {
       var res = await fetch('/api/main-trackers/' + id, { method: 'DELETE' });
       var data = await res.json();
@@ -698,7 +731,6 @@
   window.deleteSw = async function(id) {
     var sw = stopwatches.find(function(s) { return s.id === id; });
     if (!sw) return;
-    if (!confirm('Delete stopwatch "' + sw.name + '"?')) return;
     try {
       var res = await fetch('/api/stopwatches/' + id, { method: 'DELETE' });
       var data = await res.json();
@@ -893,10 +925,78 @@
     showPlanPreview();
   });
 
+  // Daily total logs
+  var dailyTotals = [];
+
+  async function loadTotals() {
+    try {
+      var res = await fetch('/api/totals');
+      var data = await res.json();
+      dailyTotals = data.totals || [];
+      renderTotals();
+    } catch(e) { toast('Error: ' + e.message); }
+  }
+
+  function renderTotals() {
+    var list = document.getElementById('logs-list');
+    if (!dailyTotals.length) {
+      list.innerHTML = '<div class="empty-hint">No logged totals yet. Finish your day on the Tracker tab.</div>';
+      return;
+    }
+    list.innerHTML = dailyTotals.map(function(t) {
+      return '<div class="log-item">' +
+        '<div class="log-date">' + escapeHtml(t.date) + '</div>' +
+        '<span class="log-value" id="log-value-' + t.id + '">' + fmt(t.value) + '</span>' +
+        '<button class="icon-btn" title="Edit" onclick="editTotal(' + t.id + ')">&#9998;</button>' +
+        '<button class="icon-btn danger" title="Delete" onclick="deleteTotal(' + t.id + ')">&#128465;</button>' +
+      '</div>';
+    }).join('');
+  }
+
+  window.editTotal = async function(id) {
+    var entry = dailyTotals.find(function(t) { return t.id === id; });
+    if (!entry) return;
+    var el = document.getElementById('log-value-' + id);
+    if (!el) return;
+    el.innerHTML = '<input type="number" step="any" value="' + entry.value + '" id="log-input-' + id + '">';
+    var input = document.getElementById('log-input-' + id);
+    input.focus(); input.select();
+    var done = async function() {
+      var v = parseFloat(input.value);
+      if (!isFinite(v)) { renderTotals(); return; }
+      entry.value = v;
+      try {
+        await fetch('/api/totals/' + id, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ value: v })
+        });
+        toast('Updated');
+      } catch(e) { toast('Error: ' + e.message); }
+      renderTotals();
+    };
+    input.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+      if (e.key === 'Escape') { renderTotals(); }
+    });
+    input.addEventListener('blur', done);
+  };
+
+  window.deleteTotal = async function(id) {
+    var entry = dailyTotals.find(function(t) { return t.id === id; });
+    if (!entry) return;
+    try {
+      var res = await fetch('/api/totals/' + id, { method: 'DELETE' });
+      var data = await res.json();
+      if (data.success) { dailyTotals = dailyTotals.filter(function(t) { return t.id !== id; }); renderTotals(); toast('Deleted'); }
+      else toast('Delete failed');
+    } catch(e) { toast('Error: ' + e.message); }
+  };
+
   // Init
   loadHabits();
   loadMainTrackers();
   loadDivisor();
+  loadTotals();
   loadStopwatches();
   loadPlan();
 </script>

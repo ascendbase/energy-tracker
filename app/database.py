@@ -152,6 +152,15 @@ def init_db():
             )
         """)
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS daily_totals (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                date       TEXT NOT NULL UNIQUE,
+                value      REAL NOT NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            )
+        """)
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS settings (
                 key   TEXT PRIMARY KEY,
                 value TEXT NOT NULL
@@ -249,6 +258,41 @@ def get_setting(key: str, default: str = "") -> str:
         row = _fetch_one(conn, "SELECT value FROM settings WHERE key = ?", (key,))
         return row["value"] if row else default
 
+# ── Daily total history (logs) ────────────────────────────────────
+
+def get_daily_totals() -> list[dict]:
+    """All saved daily TOTAL scores, newest first."""
+    with get_conn() as conn:
+        return _fetch_all(conn, "SELECT id, date, value FROM daily_totals ORDER BY date DESC")
+
+
+def save_daily_total(date: str, value: float) -> dict:
+    """Insert or update the TOTAL score for a given date (one entry per day)."""
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO daily_totals (date, value, updated_at) VALUES (?, ?, datetime('now')) "
+            "ON CONFLICT(date) DO UPDATE SET value = excluded.value, updated_at = datetime('now')",
+            (date, value)
+        )
+        return _fetch_one(conn, "SELECT id, date, value FROM daily_totals WHERE date = ?", (date,))
+
+
+def update_daily_total(entry_id: int, value: float) -> dict | None:
+    with get_conn() as conn:
+        conn.execute(
+            "UPDATE daily_totals SET value = ?, updated_at = datetime('now') WHERE id = ?",
+            (value, entry_id)
+        )
+        return _fetch_one(conn, "SELECT id, date, value FROM daily_totals WHERE id = ?", (entry_id,))
+
+
+def delete_daily_total(entry_id: int) -> bool:
+    with get_conn() as conn:
+        cur = conn.execute("DELETE FROM daily_totals WHERE id = ?", (entry_id,))
+        return cur.rowcount > 0
+
+
+# ── Settings (custom multiplier divisor) ──────────────────────────
 
 def set_setting(key: str, value: str) -> str:
     with get_conn() as conn:
