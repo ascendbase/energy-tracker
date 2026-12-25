@@ -164,6 +164,7 @@
     border: 1px solid var(--panel-border); border-radius: 14px; margin-bottom: 10px; height: 56px; flex-shrink: 0; overflow: hidden;
   }
   .log-date { flex: 1; font-size: 15px; font-weight: 600; min-width: 0; }
+  .log-date input { width: 100%; max-width: 170px; padding: 4px 6px; font-size: 14px; font-weight: 600; background: rgba(255,255,255,0.9); border: 1px solid var(--accent); border-radius: 8px; font-family: inherit; color: var(--text); outline: none; }
   .log-value { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 6px 10px; min-width: 70px; text-align: center; background: rgba(255,255,255,0.8); border: 1px solid rgba(0,0,0,0.08); border-radius: 10px; flex-shrink: 0; }
   .log-value input { width: 100%; padding: 4px 6px; font-size: 15px; font-weight: 700; text-align: center; background: rgba(255,255,255,0.9); border: 1px solid var(--accent); border-radius: 8px; font-family: inherit; color: var(--text); outline: none; }
   #logs-list { width: 100%; max-width: 100%; flex: 0 0 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; max-height: calc(6 * 56px + 5 * 10px); }
@@ -237,6 +238,7 @@
     .tab.active { background: rgba(255,255,255,0.15); color: var(--text); box-shadow: none; }
     .add-row input, .habit-value, .plan-area, .plan-preview, .sw-name input, .sw-time, .divisor-input { background: rgba(255,255,255,0.08); color: var(--text); border-color: rgba(255,255,255,0.12); }
     .sw-time.running { color: var(--success); border-color: rgba(52,199,89,0.5); }
+    .log-date input { background-color: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.2); color-scheme: dark; }
     .timeframe-select, .date-input, .profile-select, .profile-name-input { background-color: rgba(255,255,255,0.08); color: var(--text); border-color: rgba(255,255,255,0.12); }
     .sw-item:hover { background: rgba(255,255,255,0.1); }
     .add-btn { background: #fff; color: #000; }
@@ -1265,11 +1267,14 @@
         '</div>';
       return;
     }
+    // Newest first — dates are YYYY-MM-DD, so string order is chronological
+    rows.sort(function(a, b) { return a.date < b.date ? 1 : (a.date > b.date ? -1 : 0); });
     list.innerHTML = rows.map(function(t) {
       return '<div class="log-item">' +
-        '<div class="log-date">' + escapeHtml(t.date) + '</div>' +
+        '<div class="log-date" id="log-date-' + t.id + '">' + escapeHtml(t.date) + '</div>' +
         '<span class="log-value" id="log-value-' + t.id + '">' + fmt(t.value) + '</span>' +
-        '<button class="icon-btn" title="Edit" onclick="editTotal(' + t.id + ')">&#9998;</button>' +
+        '<button class="icon-btn" title="Change date" onclick="editTotalDate(' + t.id + ')">&#128197;</button>' +
+        '<button class="icon-btn" title="Edit value" onclick="editTotal(' + t.id + ')">&#9998;</button>' +
         '<button class="icon-btn danger" title="Delete" onclick="deleteTotal(' + t.id + ')">&#128465;</button>' +
       '</div>';
     }).join('');
@@ -1301,6 +1306,45 @@
       if (e.key === 'Escape') { renderTotals(); }
     });
     input.addEventListener('blur', done);
+  };
+
+  window.editTotalDate = function(id) {
+    var entry = dailyTotals.find(function(t) { return t.id === id; });
+    if (!entry) return;
+    var el = document.getElementById('log-date-' + id);
+    if (!el) return;
+    el.innerHTML = '<input type="date" value="' + escapeHtml(entry.date) + '" id="log-date-input-' + id + '">';
+    var input = document.getElementById('log-date-input-' + id);
+    if (!input) return;
+    input.focus();
+    try { if (input.showPicker) input.showPicker(); } catch(e) {}
+    var finished = false;
+    var commit = async function(save) {
+      if (finished) return;              // change + blur can both fire
+      finished = true;
+      var newDate = input.value;
+      if (!save || !newDate || newDate === entry.date) { renderTotals(); return; }
+      try {
+        var res = await apiFetch('/api/totals/' + id, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ date: newDate })
+        });
+        var data = await res.json();
+        if (!data.success) {
+          toast(data.detail || 'Could not change the date');
+        } else {
+          entry.date = data.total.date;
+          toast('Date updated');
+        }
+      } catch(e) { toast('Error: ' + e.message); }
+      renderTotals();
+    };
+    input.addEventListener('change', function() { commit(true); });
+    input.addEventListener('blur', function() { commit(true); });
+    input.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') { e.preventDefault(); commit(false); }
+      else if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+    });
   };
 
   window.deleteTotal = async function(id) {

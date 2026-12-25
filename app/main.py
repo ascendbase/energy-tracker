@@ -6,6 +6,7 @@ Vercel:     api/index.py imports `app` from here
 """
 
 import os
+import re
 from datetime import datetime
 from fastapi import FastAPI, HTTPException, Depends, Header
 from fastapi.staticfiles import StaticFiles
@@ -254,7 +255,8 @@ class DailyTotalSaveRequest(BaseModel):
 
 
 class DailyTotalUpdateRequest(BaseModel):
-    value: float
+    value: Optional[float] = None
+    date: Optional[str] = None   # YYYY-MM-DD; only send what should change
 
 
 @app.get("/api/totals")
@@ -270,9 +272,32 @@ def save_daily_total(req: DailyTotalSaveRequest, pid: int = Depends(get_profile_
     return {"success": True, "total": entry}
 
 
+_LOG_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _valid_log_date(date: str) -> bool:
+    """True only for a real calendar date in strict YYYY-MM-DD form."""
+    if not _LOG_DATE_RE.match(date):
+        return False
+    try:
+        datetime.strptime(date, "%Y-%m-%d")
+        return True
+    except ValueError:
+        return False
+
+
 @app.patch("/api/totals/{entry_id}")
 def edit_daily_total(entry_id: int, req: DailyTotalUpdateRequest, pid: int = Depends(get_profile_id)):
-    entry = db.update_daily_total(entry_id, req.value, pid)
+    """Change a log's value and/or its date (one log per day, per profile)."""
+    date = (req.date or "").strip() or None
+    if req.value is None and date is None:
+        raise HTTPException(status_code=400, detail="Nothing to update")
+    if date is not None and not _valid_log_date(date):
+        raise HTTPException(status_code=400, detail="Date must be in YYYY-MM-DD format")
+    try:
+        entry = db.update_daily_total(entry_id, value=req.value, date=date, profile_id=pid)
+    except ValueError:
+        raise HTTPException(status_code=409, detail="A log already exists for that date")
     if not entry:
         raise HTTPException(status_code=404, detail=f"Total {entry_id} not found")
     return {"success": True, "total": entry}

@@ -492,12 +492,35 @@ def save_daily_total(date: str, value: float, profile_id: int = 1) -> dict:
         )
 
 
-def update_daily_total(entry_id: int, value: float, profile_id: int = 1) -> dict | None:
+def update_daily_total(entry_id: int, value: float | None = None,
+                       date: str | None = None, profile_id: int = 1) -> dict | None:
+    """Update a log entry's value and/or date.
+
+    Raises ValueError('duplicate_date') when `date` is already used by another
+    entry of the same profile (there is one log per day). Returns None if the
+    entry does not belong to the profile.
+    """
     with get_conn() as conn:
+        row = _fetch_one(
+            conn, "SELECT id, date, value FROM daily_totals WHERE id = ? AND profile_id = ?",
+            (entry_id, profile_id)
+        )
+        if not row:
+            return None
+        new_value = row["value"] if value is None else value
+        new_date = row["date"] if date is None else date
+        if date is not None and date != row["date"]:
+            clash = _fetch_one(
+                conn,
+                "SELECT id FROM daily_totals WHERE profile_id = ? AND date = ? AND id != ?",
+                (profile_id, date, entry_id)
+            )
+            if clash:
+                raise ValueError("duplicate_date")
         conn.execute(
-            "UPDATE daily_totals SET value = ?, updated_at = datetime('now') "
+            "UPDATE daily_totals SET value = ?, date = ?, updated_at = datetime('now') "
             "WHERE id = ? AND profile_id = ?",
-            (value, entry_id, profile_id)
+            (new_value, new_date, entry_id, profile_id)
         )
         return _fetch_one(
             conn, "SELECT id, date, value FROM daily_totals WHERE id = ? AND profile_id = ?",
