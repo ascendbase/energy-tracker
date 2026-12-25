@@ -7,9 +7,7 @@ Vercel:     api/index.py imports `app` from here
 
 import os
 from datetime import datetime
-from fastapi import FastAPI, HTTPException
-import os
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends, Header
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
@@ -56,6 +54,70 @@ async def ensure_db_middleware(request, call_next):
     return response
 
 
+# ── API: Profiles ─────────────────────────────────────────────────
+
+class ProfileCreateRequest(BaseModel):
+    name: str
+
+
+class ProfileRenameRequest(BaseModel):
+    name: str
+
+
+def get_profile_id(x_profile_id: Optional[str] = Header(default=None)) -> int:
+    """Active profile, sent by the client in the X-Profile-Id header."""
+    _ensure_db()
+    try:
+        pid = int(x_profile_id) if x_profile_id else 1
+    except (TypeError, ValueError):
+        pid = 1
+    if not db.get_profile(pid):
+        raise HTTPException(status_code=404, detail=f"Profile {pid} not found")
+    return pid
+
+
+@app.get("/api/profiles")
+def list_profiles():
+    """All profiles; the client picks which one is active."""
+    _ensure_db()
+    return {"profiles": db.get_profiles()}
+
+
+@app.post("/api/profiles")
+def add_profile(req: ProfileCreateRequest):
+    """Create a new, clean profile (no trackers, logs, stopwatches, notes or plan)."""
+    _ensure_db()
+    name = req.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Profile name cannot be empty")
+    profile = db.create_profile(name)
+    return {"success": True, "profile": profile}
+
+
+@app.patch("/api/profiles/{profile_id}")
+def rename_profile(profile_id: int, req: ProfileRenameRequest):
+    _ensure_db()
+    name = req.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Profile name cannot be empty")
+    profile = db.rename_profile(profile_id, name)
+    if not profile:
+        raise HTTPException(status_code=404, detail=f"Profile {profile_id} not found")
+    return {"success": True, "profile": profile}
+
+
+@app.delete("/api/profiles/{profile_id}")
+def remove_profile(profile_id: int):
+    """Delete a profile and everything stored in it."""
+    _ensure_db()
+    if len(db.get_profiles()) <= 1:
+        raise HTTPException(status_code=400, detail="Cannot delete the only profile")
+    deleted = db.delete_profile(profile_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Profile {profile_id} not found")
+    return {"success": True}
+
+
 # ── API: Habits ───────────────────────────────────────────────────
 
 class HabitCreateRequest(BaseModel):
@@ -71,52 +133,52 @@ class HabitValueRequest(BaseModel):
 
 
 @app.get("/api/habits")
-def list_habits():
-    """Get all habits with their current values."""
-    return {"habits": db.get_habits()}
+def list_habits(pid: int = Depends(get_profile_id)):
+    """Get all habits of the active profile with their current values."""
+    return {"habits": db.get_habits(pid)}
 
 
 @app.post("/api/habits")
-def add_habit(req: HabitCreateRequest):
+def add_habit(req: HabitCreateRequest, pid: int = Depends(get_profile_id)):
     name = req.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Habit name cannot be empty")
-    habit = db.create_habit(name)
+    habit = db.create_habit(name, pid)
     return {"success": True, "habit": habit}
 
 
 @app.patch("/api/habits/{habit_id}")
-def rename_habit(habit_id: int, req: HabitRenameRequest):
+def rename_habit(habit_id: int, req: HabitRenameRequest, pid: int = Depends(get_profile_id)):
     name = req.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Habit name cannot be empty")
-    habit = db.rename_habit(habit_id, name)
+    habit = db.rename_habit(habit_id, name, pid)
     if not habit:
         raise HTTPException(status_code=404, detail=f"Habit {habit_id} not found")
     return {"success": True, "habit": habit}
 
 
 @app.put("/api/habits/{habit_id}/value")
-def update_habit_value(habit_id: int, req: HabitValueRequest):
+def update_habit_value(habit_id: int, req: HabitValueRequest, pid: int = Depends(get_profile_id)):
     """Set (or clear, with null) a habit's value."""
-    habit = db.set_habit_value(habit_id, req.value)
+    habit = db.set_habit_value(habit_id, req.value, pid)
     if not habit:
         raise HTTPException(status_code=404, detail=f"Habit {habit_id} not found")
     return {"success": True, "habit": habit}
 
 
 @app.delete("/api/habits/{habit_id}")
-def remove_habit(habit_id: int):
-    deleted = db.delete_habit(habit_id)
+def remove_habit(habit_id: int, pid: int = Depends(get_profile_id)):
+    deleted = db.delete_habit(habit_id, pid)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Habit {habit_id} not found")
     return {"success": True}
 
 
 @app.post("/api/habits/reset")
-def reset_habits():
-    """Reset all habit values (habits list is kept)."""
-    count = db.reset_habits()
+def reset_habits(pid: int = Depends(get_profile_id)):
+    """Reset all habit values of the active profile (habits list is kept)."""
+    count = db.reset_habits(pid)
     return {"success": True, "reset": count}
 
 
@@ -135,52 +197,52 @@ class MainTrackerValueRequest(BaseModel):
 
 
 @app.get("/api/main-trackers")
-def list_main_trackers():
-    """Get all main-score trackers with their current values."""
-    return {"trackers": db.get_main_trackers()}
+def list_main_trackers(pid: int = Depends(get_profile_id)):
+    """Get all main-score trackers of the active profile with their current values."""
+    return {"trackers": db.get_main_trackers(pid)}
 
 
 @app.post("/api/main-trackers")
-def add_main_tracker(req: MainTrackerCreateRequest):
+def add_main_tracker(req: MainTrackerCreateRequest, pid: int = Depends(get_profile_id)):
     name = req.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Tracker name cannot be empty")
-    tracker = db.create_main_tracker(name)
+    tracker = db.create_main_tracker(name, pid)
     return {"success": True, "tracker": tracker}
 
 
 @app.patch("/api/main-trackers/{tracker_id}")
-def rename_main_tracker(tracker_id: int, req: MainTrackerRenameRequest):
+def rename_main_tracker(tracker_id: int, req: MainTrackerRenameRequest, pid: int = Depends(get_profile_id)):
     name = req.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Tracker name cannot be empty")
-    tracker = db.rename_main_tracker(tracker_id, name)
+    tracker = db.rename_main_tracker(tracker_id, name, pid)
     if not tracker:
         raise HTTPException(status_code=404, detail=f"Tracker {tracker_id} not found")
     return {"success": True, "tracker": tracker}
 
 
 @app.put("/api/main-trackers/{tracker_id}/value")
-def update_main_tracker_value(tracker_id: int, req: MainTrackerValueRequest):
+def update_main_tracker_value(tracker_id: int, req: MainTrackerValueRequest, pid: int = Depends(get_profile_id)):
     """Set (or clear, with null) a main tracker's value."""
-    tracker = db.set_main_tracker_value(tracker_id, req.value)
+    tracker = db.set_main_tracker_value(tracker_id, req.value, pid)
     if not tracker:
         raise HTTPException(status_code=404, detail=f"Tracker {tracker_id} not found")
     return {"success": True, "tracker": tracker}
 
 
 @app.delete("/api/main-trackers/{tracker_id}")
-def remove_main_tracker(tracker_id: int):
-    deleted = db.delete_main_tracker(tracker_id)
+def remove_main_tracker(tracker_id: int, pid: int = Depends(get_profile_id)):
+    deleted = db.delete_main_tracker(tracker_id, pid)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Tracker {tracker_id} not found")
     return {"success": True}
 
 
 @app.post("/api/main-trackers/reset")
-def reset_main_trackers():
-    """Reset all main tracker values (tracker list is kept)."""
-    count = db.reset_main_trackers()
+def reset_main_trackers(pid: int = Depends(get_profile_id)):
+    """Reset all main tracker values of the active profile (tracker list is kept)."""
+    count = db.reset_main_trackers(pid)
     return {"success": True, "reset": count}
 
 
@@ -196,29 +258,29 @@ class DailyTotalUpdateRequest(BaseModel):
 
 
 @app.get("/api/totals")
-def list_daily_totals():
-    """All saved daily TOTAL scores, newest first."""
-    return {"totals": db.get_daily_totals()}
+def list_daily_totals(pid: int = Depends(get_profile_id)):
+    """All saved daily TOTAL scores of the active profile, newest first."""
+    return {"totals": db.get_daily_totals(pid)}
 
 
 @app.post("/api/totals")
-def save_daily_total(req: DailyTotalSaveRequest):
+def save_daily_total(req: DailyTotalSaveRequest, pid: int = Depends(get_profile_id)):
     date = (req.date or "").strip() or datetime.now().strftime("%Y-%m-%d")
-    entry = db.save_daily_total(date, req.value)
+    entry = db.save_daily_total(date, req.value, pid)
     return {"success": True, "total": entry}
 
 
 @app.patch("/api/totals/{entry_id}")
-def edit_daily_total(entry_id: int, req: DailyTotalUpdateRequest):
-    entry = db.update_daily_total(entry_id, req.value)
+def edit_daily_total(entry_id: int, req: DailyTotalUpdateRequest, pid: int = Depends(get_profile_id)):
+    entry = db.update_daily_total(entry_id, req.value, pid)
     if not entry:
         raise HTTPException(status_code=404, detail=f"Total {entry_id} not found")
     return {"success": True, "total": entry}
 
 
 @app.delete("/api/totals/{entry_id}")
-def remove_daily_total(entry_id: int):
-    deleted = db.delete_daily_total(entry_id)
+def remove_daily_total(entry_id: int, pid: int = Depends(get_profile_id)):
+    deleted = db.delete_daily_total(entry_id, pid)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Total {entry_id} not found")
     return {"success": True}
@@ -232,12 +294,12 @@ class SettingRequest(BaseModel):
 
 
 @app.get("/api/settings/multiplier-divisor")
-def get_multiplier_divisor():
-    return {"value": db.get_setting("multiplier_divisor", "20")}
+def get_multiplier_divisor(pid: int = Depends(get_profile_id)):
+    return {"value": db.get_setting("multiplier_divisor", "20", pid)}
 
 
 @app.put("/api/settings/multiplier-divisor")
-def set_multiplier_divisor(req: SettingRequest):
+def set_multiplier_divisor(req: SettingRequest, pid: int = Depends(get_profile_id)):
     raw = req.value.strip()
     try:
         val = float(raw)
@@ -245,7 +307,7 @@ def set_multiplier_divisor(req: SettingRequest):
             raise ValueError
     except ValueError:
         raise HTTPException(status_code=400, detail="Divisor must be a positive number")
-    return {"success": True, "value": db.set_setting("multiplier_divisor", raw)}
+    return {"success": True, "value": db.set_setting("multiplier_divisor", raw, pid)}
 
 
 # ── API: Daily plan ───────────────────────────────────────────────
@@ -255,15 +317,15 @@ class DailyPlanRequest(BaseModel):
 
 
 @app.get("/api/plan")
-def get_plan():
-    """Get the saved daily plan text (persists across resets)."""
-    return {"text": db.get_daily_plan()}
+def get_plan(pid: int = Depends(get_profile_id)):
+    """Get the active profile's daily plan text (persists across resets)."""
+    return {"text": db.get_daily_plan(pid)}
 
 
 @app.put("/api/plan")
-def save_plan(req: DailyPlanRequest):
+def save_plan(req: DailyPlanRequest, pid: int = Depends(get_profile_id)):
     """Save the daily plan text."""
-    return {"success": True, "text": db.set_daily_plan(req.text)}
+    return {"success": True, "text": db.set_daily_plan(req.text, pid)}
 
 
 # ── API: Stopwatches ──────────────────────────────────────────────
@@ -277,57 +339,57 @@ class StopwatchRenameRequest(BaseModel):
 
 
 @app.get("/api/stopwatches")
-def list_stopwatches():
-    """All stopwatches with live-computed elapsed time."""
-    return {"stopwatches": db.get_stopwatches()}
+def list_stopwatches(pid: int = Depends(get_profile_id)):
+    """All stopwatches of the active profile with live-computed elapsed time."""
+    return {"stopwatches": db.get_stopwatches(pid)}
 
 
 @app.post("/api/stopwatches")
-def add_stopwatch(req: StopwatchCreateRequest):
+def add_stopwatch(req: StopwatchCreateRequest, pid: int = Depends(get_profile_id)):
     name = req.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Stopwatch name cannot be empty")
-    return {"success": True, "stopwatch": db.create_stopwatch(name)}
+    return {"success": True, "stopwatch": db.create_stopwatch(name, pid)}
 
 
 @app.patch("/api/stopwatches/{sw_id}")
-def rename_sw(sw_id: int, req: StopwatchRenameRequest):
+def rename_sw(sw_id: int, req: StopwatchRenameRequest, pid: int = Depends(get_profile_id)):
     name = req.name.strip()
     if not name:
         raise HTTPException(status_code=400, detail="Stopwatch name cannot be empty")
-    sw = db.rename_stopwatch(sw_id, name)
+    sw = db.rename_stopwatch(sw_id, name, pid)
     if not sw:
         raise HTTPException(status_code=404, detail=f"Stopwatch {sw_id} not found")
     return {"success": True, "stopwatch": sw}
 
 
 @app.post("/api/stopwatches/{sw_id}/start")
-def start_sw(sw_id: int):
-    sw = db.start_stopwatch(sw_id)
+def start_sw(sw_id: int, pid: int = Depends(get_profile_id)):
+    sw = db.start_stopwatch(sw_id, pid)
     if not sw:
         raise HTTPException(status_code=404, detail=f"Stopwatch {sw_id} not found")
     return {"success": True, "stopwatch": sw}
 
 
 @app.post("/api/stopwatches/{sw_id}/pause")
-def pause_sw(sw_id: int):
-    sw = db.pause_stopwatch(sw_id)
+def pause_sw(sw_id: int, pid: int = Depends(get_profile_id)):
+    sw = db.pause_stopwatch(sw_id, pid)
     if not sw:
         raise HTTPException(status_code=404, detail=f"Stopwatch {sw_id} not found")
     return {"success": True, "stopwatch": sw}
 
 
 @app.post("/api/stopwatches/{sw_id}/reset")
-def reset_sw(sw_id: int):
-    sw = db.reset_stopwatch(sw_id)
+def reset_sw(sw_id: int, pid: int = Depends(get_profile_id)):
+    sw = db.reset_stopwatch(sw_id, pid)
     if not sw:
         raise HTTPException(status_code=404, detail=f"Stopwatch {sw_id} not found")
     return {"success": True, "stopwatch": sw}
 
 
 @app.delete("/api/stopwatches/{sw_id}")
-def remove_stopwatch(sw_id: int):
-    deleted = db.delete_stopwatch(sw_id)
+def remove_stopwatch(sw_id: int, pid: int = Depends(get_profile_id)):
+    deleted = db.delete_stopwatch(sw_id, pid)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Stopwatch {sw_id} not found")
     return {"success": True}
@@ -346,38 +408,38 @@ class NoteUpdateRequest(BaseModel):
 
 
 @app.get("/api/notes")
-def get_notes(search: Optional[str] = None):
-    """Get all notes, or search by query."""
+def get_notes(search: Optional[str] = None, pid: int = Depends(get_profile_id)):
+    """Get all notes of the active profile, or search by query."""
     if search:
-        return {"notes": db.search_notes(search)}
-    return {"notes": db.get_all_notes()}
+        return {"notes": db.search_notes(search, pid)}
+    return {"notes": db.get_all_notes(pid)}
 
 
 @app.post("/api/notes")
-def create_note(req: NoteCreateRequest):
-    note = db.create_note(req.title, req.content)
+def create_note(req: NoteCreateRequest, pid: int = Depends(get_profile_id)):
+    note = db.create_note(req.title, req.content, pid)
     return {"success": True, "note": note}
 
 
 @app.get("/api/notes/{note_id}")
-def get_note(note_id: int):
-    note = db.get_note(note_id)
+def get_note(note_id: int, pid: int = Depends(get_profile_id)):
+    note = db.get_note(note_id, pid)
     if not note:
         raise HTTPException(status_code=404, detail=f"Note {note_id} not found")
     return {"note": note}
 
 
 @app.patch("/api/notes/{note_id}")
-def update_note(note_id: int, req: NoteUpdateRequest):
-    note = db.update_note(note_id, req.title, req.content)
+def update_note(note_id: int, req: NoteUpdateRequest, pid: int = Depends(get_profile_id)):
+    note = db.update_note(note_id, req.title, req.content, pid)
     if not note:
         raise HTTPException(status_code=404, detail=f"Note {note_id} not found")
     return {"success": True, "note": note}
 
 
 @app.delete("/api/notes/{note_id}")
-def delete_note(note_id: int):
-    deleted = db.delete_note(note_id)
+def delete_note(note_id: int, pid: int = Depends(get_profile_id)):
+    deleted = db.delete_note(note_id, pid)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Note {note_id} not found")
     return {"success": True}

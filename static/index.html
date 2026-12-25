@@ -168,6 +168,53 @@
   .log-value input { width: 100%; padding: 4px 6px; font-size: 15px; font-weight: 700; text-align: center; background: rgba(255,255,255,0.9); border: 1px solid var(--accent); border-radius: 8px; font-family: inherit; color: var(--text); outline: none; }
   #logs-list { width: 100%; max-width: 100%; flex: 0 0 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; max-height: calc(6 * 56px + 5 * 10px); }
 
+  /* Profile switcher */
+  .profile-row { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-shrink: 0; }
+  .profile-select {
+    flex: 1; min-width: 0; padding: 9px 32px 9px 12px; font-size: 15px; font-weight: 600; font-family: inherit;
+    color: var(--text); background-color: rgba(255,255,255,0.8); border: 1px solid rgba(0,0,0,0.08);
+    border-radius: 12px; outline: none; appearance: none; -webkit-appearance: none; cursor: pointer;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1.5l5 5 5-5' fill='none' stroke='%238a8a8e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+    background-repeat: no-repeat; background-position: right 12px center;
+  }
+  .profile-select:focus { border-color: rgba(0,0,0,0.35); }
+  .add-profile-btn { font-size: 20px; font-weight: 500; line-height: 1; }
+  .profile-name-input {
+    width: 100%; padding: 12px 14px; font-size: 16px; font-weight: 500; font-family: inherit;
+    color: var(--text); background: rgba(255,255,255,0.8); border: 1px solid rgba(0,0,0,0.08);
+    border-radius: 12px; outline: none;
+  }
+  .profile-name-input:focus { border-color: rgba(0,0,0,0.35); }
+
+  /* Timeframe + statistics */
+  .timeframe-row { display: flex; gap: 8px; margin-bottom: 10px; flex-shrink: 0; }
+  .timeframe-select {
+    flex: 1; min-width: 0; padding: 10px 34px 10px 12px; font-size: 15px; font-weight: 600; font-family: inherit;
+    color: var(--text); background-color: rgba(255,255,255,0.8); border: 1px solid rgba(0,0,0,0.08);
+    border-radius: 12px; outline: none; appearance: none; -webkit-appearance: none; cursor: pointer;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1.5l5 5 5-5' fill='none' stroke='%238a8a8e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+    background-repeat: no-repeat; background-position: right 12px center;
+  }
+  .timeframe-select:focus { border-color: rgba(0,0,0,0.35); }
+  .custom-range { display: none; align-items: center; gap: 8px; margin-bottom: 10px; flex-shrink: 0; }
+  .custom-range.open { display: flex; }
+  .date-input {
+    flex: 1; min-width: 0; padding: 10px; font-size: 14px; font-weight: 600; font-family: inherit;
+    color: var(--text); background: rgba(255,255,255,0.8); border: 1px solid rgba(0,0,0,0.08);
+    border-radius: 12px; outline: none;
+  }
+  .date-input:focus { border-color: rgba(0,0,0,0.35); }
+  .range-sep { font-size: 13px; font-weight: 600; color: var(--muted); flex-shrink: 0; }
+  .stats-grid { display: flex; gap: 8px; margin-bottom: 8px; flex-shrink: 0; }
+  .stat-card {
+    flex: 1; min-width: 0; padding: 12px 10px; text-align: center;
+    background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 14px;
+  }
+  .stat-label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+  .stat-value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stat-value.empty { opacity: 0.4; }
+  .stats-range { font-size: 12px; font-weight: 500; color: var(--muted); text-align: center; margin-bottom: 14px; flex-shrink: 0; }
+
   .toast {
     position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%);
     background: var(--accent); color: #fff; font-size: 14px; font-weight: 600;
@@ -190,6 +237,7 @@
     .tab.active { background: rgba(255,255,255,0.15); color: var(--text); box-shadow: none; }
     .add-row input, .habit-value, .plan-area, .plan-preview, .sw-name input, .sw-time, .divisor-input { background: rgba(255,255,255,0.08); color: var(--text); border-color: rgba(255,255,255,0.12); }
     .sw-time.running { color: var(--success); border-color: rgba(52,199,89,0.5); }
+    .timeframe-select, .date-input, .profile-select, .profile-name-input { background-color: rgba(255,255,255,0.08); color: var(--text); border-color: rgba(255,255,255,0.12); }
     .sw-item:hover { background: rgba(255,255,255,0.1); }
     .add-btn { background: #fff; color: #000; }
     .result { background: #fff; color: #000; }
@@ -229,6 +277,9 @@
     .final { margin-top: 10px; }
     .result { padding: 12px 16px; }
     .result .value { font-size: 22px; }
+    .stat-card { padding: 10px 8px; }
+    .stat-value { font-size: 17px; }
+    .stat-label { font-size: 10px; }
     .icon-btn { width: 30px; height: 30px; flex: 0 0 30px; font-size: 12px; }
     .sw-item { padding: 10px; margin-bottom: 8px; }
     .sw-time { font-size: 15px; min-width: 74px; }
@@ -242,6 +293,12 @@
     <button class="icon-btn settings-btn" id="settings-btn" title="Settings">&#9881;</button>
   </div>
   <div class="subtitle">Daily habits, plan &amp; stopwatches</div>
+
+  <div class="profile-row">
+    <select id="profile-select" class="profile-select" title="Active profile"></select>
+    <button class="icon-btn" id="rename-profile-btn" title="Rename profile">&#9998;</button>
+    <button class="icon-btn add-profile-btn" id="add-profile-btn" title="New profile">+</button>
+  </div>
 
   <div class="tabs">
     <div class="tab active" data-tab="tracker">Tracker</div>
@@ -299,6 +356,41 @@
   </div>
 
   <div class="panel" id="panel-logs">
+    <div class="section-title">Timeframe</div>
+    <div class="timeframe-row">
+      <select id="timeframe-select" class="timeframe-select">
+        <option value="all">All time</option>
+        <option value="today">Today</option>
+        <option value="7d">Last 7 days</option>
+        <option value="30d">Last 30 days</option>
+        <option value="90d">Last 90 days</option>
+        <option value="month">This month</option>
+        <option value="year">This year</option>
+        <option value="custom">Custom range</option>
+      </select>
+    </div>
+    <div class="custom-range" id="custom-range">
+      <input type="date" id="range-start" class="date-input">
+      <span class="range-sep">to</span>
+      <input type="date" id="range-end" class="date-input">
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Total</div>
+        <div class="stat-value empty" id="stat-total">&mdash;</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Daily avg</div>
+        <div class="stat-value empty" id="stat-avg">&mdash;</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Days</div>
+        <div class="stat-value" id="stat-count">0</div>
+      </div>
+    </div>
+    <div class="stats-range" id="stats-range">All logged days</div>
+
     <div class="section-title">Daily total history</div>
     <div id="logs-list"></div>
   </div>
@@ -317,6 +409,17 @@
     </div>
   </div>
 </div>
+<div class="modal-overlay" id="profile-modal">
+  <div class="modal">
+    <div class="modal-header"><span id="profile-modal-title">New profile</span> <button class="icon-btn" id="profile-close-btn" title="Close">&times;</button></div>
+    <div class="modal-body">
+      <input type="text" id="profile-name-input" class="profile-name-input" placeholder="Profile name" maxlength="40">
+      <button class="add-btn" id="profile-save-btn" style="height: 44px;">Create</button>
+      <div class="empty-hint" id="profile-modal-hint" style="padding: 0; text-align: left; font-size: 13px;">Starts clean: no trackers, logs, stopwatches or plan.</div>
+    </div>
+  </div>
+</div>
+
 <script>
   // Tabs
   var tabs = document.querySelectorAll('.tab');
@@ -349,13 +452,144 @@
     return Math.round((n + Number.EPSILON) * 100) / 100;
   }
 
+  // ── Profiles ──
+  // The active profile is kept in localStorage and sent with every request
+  // (X-Profile-Id). Each profile is a separate, fully isolated account.
+  var profileId = 1;
+  var profiles = [];
+  var PROFILE_KEY = 'habitTrackerProfileId';
+
+  function storedProfileId() {
+    try {
+      var v = parseInt(localStorage.getItem(PROFILE_KEY), 10);
+      return isFinite(v) ? v : null;
+    } catch(e) { return null; }
+  }
+
+  function storeProfileId(id) {
+    try { localStorage.setItem(PROFILE_KEY, String(id)); } catch(e) {}
+  }
+
+  async function apiFetch(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({}, opts.headers || {}, { 'X-Profile-Id': String(profileId) });
+    return fetch(path, opts);
+  }
+
+  async function loadProfiles() {
+    try {
+      var res = await fetch('/api/profiles');
+      var data = await res.json();
+      profiles = data.profiles || [];
+      var wanted = storedProfileId();
+      var active = profiles.find(function(p) { return p.id === wanted; });
+      if (!active && profiles.length) active = profiles[0];
+      profileId = active ? active.id : 1;
+      storeProfileId(profileId);
+      renderProfiles();
+    } catch(e) { toast('Error: ' + e.message); }
+  }
+
+  function renderProfiles() {
+    var sel = document.getElementById('profile-select');
+    sel.innerHTML = profiles.map(function(p) {
+      return '<option value="' + p.id + '">' + escapeHtml(p.name) + '</option>';
+    }).join('');
+    sel.value = String(profileId);
+  }
+
+  function switchProfile(id, quiet) {
+    if (!isFinite(id) || id === profileId) return;
+    // Flush a pending plan edit into the profile we are leaving
+    if (planSaveTimer) { clearTimeout(planSaveTimer); planSaveTimer = null; savePlan(); }
+    profileId = id;
+    storeProfileId(id);
+    renderProfiles();
+    loadAllData();
+    if (!quiet) toast('Switched profile');
+  }
+
+  document.getElementById('profile-select').addEventListener('change', function() {
+    var id = parseInt(this.value, 10);
+    // Keep the previous selection visible if loading the new profile fails
+    if (id !== profileId) switchProfile(id);
+  });
+
+  // New / rename profile modal
+  var profileModal = document.getElementById('profile-modal');
+  var profileNameInput = document.getElementById('profile-name-input');
+  var profileModalMode = 'create';   // 'create' | 'rename'
+
+  function activeProfile() {
+    return profiles.find(function(p) { return p.id === profileId; });
+  }
+
+  function openProfileModal(mode) {
+    profileModalMode = mode;
+    var isRename = mode === 'rename';
+    var current = activeProfile();
+    document.getElementById('profile-modal-title').textContent = isRename ? 'Rename profile' : 'New profile';
+    document.getElementById('profile-save-btn').textContent = isRename ? 'Save' : 'Create';
+    document.getElementById('profile-modal-hint').style.display = isRename ? 'none' : 'block';
+    profileNameInput.value = isRename
+      ? (current ? current.name : '')
+      : 'Profile ' + (profiles.length + 1);
+    profileModal.classList.add('open');
+    profileNameInput.focus();
+    profileNameInput.select();
+  }
+
+  function closeProfileModal() { profileModal.classList.remove('open'); }
+
+  async function saveProfile() {
+    var name = profileNameInput.value.trim();
+    if (!name) { toast('Enter a profile name'); return; }
+
+    var isRename = profileModalMode === 'rename';
+    var url = isRename ? '/api/profiles/' + profileId : '/api/profiles';
+    var method = isRename ? 'PATCH' : 'POST';
+
+    try {
+      var res = await fetch(url, {
+        method: method, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name })
+      });
+      var data = await res.json();
+      if (!data.success) { toast(data.detail || 'Could not save profile'); return; }
+
+      if (isRename) {
+        var p = profiles.find(function(x) { return x.id === data.profile.id; });
+        if (p) p.name = data.profile.name;
+        renderProfiles();
+        toast('Profile renamed');
+      } else {
+        profiles.push(data.profile);
+        switchProfile(data.profile.id, true);
+        toast('Profile created');
+      }
+      closeProfileModal();
+    } catch(e) { toast('Error: ' + e.message); }
+  }
+
+  document.getElementById('add-profile-btn').addEventListener('click', function() { openProfileModal('create'); });
+  document.getElementById('rename-profile-btn').addEventListener('click', function() { openProfileModal('rename'); });
+  document.getElementById('profile-close-btn').addEventListener('click', closeProfileModal);
+  document.getElementById('profile-save-btn').addEventListener('click', saveProfile);
+  profileNameInput.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') { e.preventDefault(); saveProfile(); }
+    if (e.key === 'Escape') closeProfileModal();
+  });
+  profileModal.addEventListener('click', function(e) {
+    if (e.target === profileModal) closeProfileModal();
+  });
+
   // Habits (multiplier score list)
   var habits = [];
   var mainTrackers = [];
 
   async function loadHabits() {
     try {
-      var res = await fetch('/api/habits');
+      var res = await apiFetch('/api/habits');
       var data = await res.json();
       habits = data.habits || [];
       renderHabits();
@@ -433,7 +667,7 @@
     habit.value = val === '' ? null : parseFloat(val);
     updateTotal();
     try {
-      await fetch('/api/habits/' + id + '/value', {
+      await apiFetch('/api/habits/' + id + '/value', {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ value: habit.value })
       });
@@ -453,7 +687,7 @@
       if (!newName || newName === habit.name) { renderHabits(); return; }
       habit.name = newName;
       try {
-        await fetch('/api/habits/' + id, {
+        await apiFetch('/api/habits/' + id, {
           method: 'PATCH', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name: newName })
         });
@@ -472,7 +706,7 @@
     var habit = habits.find(function(h) { return h.id === id; });
     if (!habit) return;
     try {
-      var res = await fetch('/api/habits/' + id, { method: 'DELETE' });
+      var res = await apiFetch('/api/habits/' + id, { method: 'DELETE' });
       var data = await res.json();
       if (data.success) { habits = habits.filter(function(h) { return h.id !== id; }); renderHabits(); toast('Deleted'); }
       else toast('Delete failed');
@@ -484,7 +718,7 @@
     var name = input.value.trim();
     if (!name) { toast('Enter a habit name'); return; }
     try {
-      var res = await fetch('/api/habits', {
+      var res = await apiFetch('/api/habits', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: name })
       });
@@ -504,16 +738,16 @@
       try {
         var today = new Date();
         var dateStr = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
-        await fetch('/api/totals', {
+        await apiFetch('/api/totals', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ value: t, date: dateStr })
         });
       } catch(e) { console.error(e); }
     }
     try {
-      var res = await fetch('/api/habits/reset', { method: 'POST' });
+      var res = await apiFetch('/api/habits/reset', { method: 'POST' });
       var data = await res.json();
-      var res2 = await fetch('/api/main-trackers/reset', { method: 'POST' });
+      var res2 = await apiFetch('/api/main-trackers/reset', { method: 'POST' });
       var data2 = await res2.json();
       if (data.success && data2.success) {
         habits.forEach(function(h) { h.value = null; });
@@ -527,7 +761,7 @@
   // Main trackers (main score list)
   async function loadMainTrackers() {
     try {
-      var res = await fetch('/api/main-trackers');
+      var res = await apiFetch('/api/main-trackers');
       var data = await res.json();
       mainTrackers = data.trackers || [];
       renderMainTrackers();
@@ -559,7 +793,7 @@
     tracker.value = val === '' ? null : parseFloat(val);
     updateTotal();
     try {
-      await fetch('/api/main-trackers/' + id + '/value', {
+      await apiFetch('/api/main-trackers/' + id + '/value', {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ value: tracker.value })
       });
@@ -579,7 +813,7 @@
       if (!newName || newName === tracker.name) { renderMainTrackers(); return; }
       tracker.name = newName;
       try {
-        await fetch('/api/main-trackers/' + id, {
+        await apiFetch('/api/main-trackers/' + id, {
           method: 'PATCH', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name: newName })
         });
@@ -598,7 +832,7 @@
     var tracker = mainTrackers.find(function(t) { return t.id === id; });
     if (!tracker) return;
     try {
-      var res = await fetch('/api/main-trackers/' + id, { method: 'DELETE' });
+      var res = await apiFetch('/api/main-trackers/' + id, { method: 'DELETE' });
       var data = await res.json();
       if (data.success) { mainTrackers = mainTrackers.filter(function(t) { return t.id !== id; }); renderMainTrackers(); toast('Deleted'); }
       else toast('Delete failed');
@@ -625,7 +859,7 @@
 
   async function loadStopwatches() {
     try {
-      var res = await fetch('/api/stopwatches');
+      var res = await apiFetch('/api/stopwatches');
       var data = await res.json();
       var t = Date.now();
       stopwatches = (data.stopwatches || []).map(function(sw) {
@@ -669,7 +903,7 @@
     var sw = stopwatches.find(function(s) { return s.id === id; });
     if (!sw) return;
     try {
-      var res = await fetch('/api/stopwatches/' + id + '/' + (sw.running ? 'pause' : 'start'), { method: 'POST' });
+      var res = await apiFetch('/api/stopwatches/' + id + '/' + (sw.running ? 'pause' : 'start'), { method: 'POST' });
       var data = await res.json();
       if (data.success) {
         var u = data.stopwatch;
@@ -686,7 +920,7 @@
     var sw = stopwatches.find(function(s) { return s.id === id; });
     if (!sw) return;
     try {
-      var res = await fetch('/api/stopwatches/' + id + '/reset', { method: 'POST' });
+      var res = await apiFetch('/api/stopwatches/' + id + '/reset', { method: 'POST' });
       var data = await res.json();
       if (data.success) {
         var u = data.stopwatch;
@@ -713,7 +947,7 @@
       if (!newName || newName === sw.name) { renderStopwatches(); return; }
       sw.name = newName;
       try {
-        await fetch('/api/stopwatches/' + id, {
+        await apiFetch('/api/stopwatches/' + id, {
           method: 'PATCH', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name: newName })
         });
@@ -732,7 +966,7 @@
     var sw = stopwatches.find(function(s) { return s.id === id; });
     if (!sw) return;
     try {
-      var res = await fetch('/api/stopwatches/' + id, { method: 'DELETE' });
+      var res = await apiFetch('/api/stopwatches/' + id, { method: 'DELETE' });
       var data = await res.json();
       if (data.success) { stopwatches = stopwatches.filter(function(s) { return s.id !== id; }); renderStopwatches(); toast('Deleted'); }
       else toast('Delete failed');
@@ -744,7 +978,7 @@
     var name = input.value.trim();
     if (!name) { toast('Enter a stopwatch name'); return; }
     try {
-      var res = await fetch('/api/stopwatches', {
+      var res = await apiFetch('/api/stopwatches', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: name })
       });
@@ -770,7 +1004,7 @@
     var name = input.value.trim();
     if (!name) { toast('Enter a tracker name'); return; }
     try {
-      var res = await fetch('/api/main-trackers', {
+      var res = await apiFetch('/api/main-trackers', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: name })
       });
@@ -786,7 +1020,7 @@
   // Divisor (custom multiplier variable, persisted server-side)
   async function loadDivisor() {
     try {
-      var res = await fetch('/api/settings/multiplier-divisor');
+      var res = await apiFetch('/api/settings/multiplier-divisor');
       var data = await res.json();
       var v = parseFloat(data.value);
       if (isFinite(v) && v > 0) {
@@ -804,7 +1038,7 @@
     divisor = v;
     updateTotal();
     try {
-      await fetch('/api/settings/multiplier-divisor', {
+      await apiFetch('/api/settings/multiplier-divisor', {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ value: input.value })
       });
@@ -889,11 +1123,11 @@
   }
   planPreview.addEventListener('click', editPlan);
 
-  async function loadPlan() {
+  async function loadPlan(force) {
     try {
-      var res = await fetch('/api/plan');
+      var res = await apiFetch('/api/plan');
       var data = await res.json();
-      if (planArea.value === '') planArea.value = data.text || '';
+      if (force || planArea.value === '') planArea.value = data.text || '';
       showPlanPreview();
     } catch(e) { console.error(e); }
   }
@@ -905,7 +1139,7 @@
 
   async function savePlan() {
     try {
-      var res = await fetch('/api/plan', {
+      var res = await apiFetch('/api/plan', {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: planArea.value })
       });
@@ -930,20 +1164,108 @@
 
   async function loadTotals() {
     try {
-      var res = await fetch('/api/totals');
+      var res = await apiFetch('/api/totals');
       var data = await res.json();
       dailyTotals = data.totals || [];
       renderTotals();
     } catch(e) { toast('Error: ' + e.message); }
   }
 
+  // Timeframe filtering + statistics (computed client-side from all logs)
+  var timeframe = 'all';
+
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  function dateToStr(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function prettyDate(s) {
+    var parts = String(s).split('-');
+    if (parts.length !== 3) return s;
+    var m = parseInt(parts[1], 10);
+    if (!(m >= 1 && m <= 12)) return s;
+    return parseInt(parts[2], 10) + ' ' + MONTHS[m - 1] + ' ' + parts[0];
+  }
+
+  // Returns the inclusive date window {start, end} (YYYY-MM-DD); null = unbounded.
+  function getRange() {
+    var now = new Date();
+    var today = dateToStr(now);
+    if (timeframe === 'today') return { start: today, end: today };
+    if (timeframe === '7d' || timeframe === '30d' || timeframe === '90d') {
+      var days = parseInt(timeframe, 10);
+      var s = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1));
+      return { start: dateToStr(s), end: today };
+    }
+    if (timeframe === 'month') {
+      return { start: now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-01', end: today };
+    }
+    if (timeframe === 'year') return { start: now.getFullYear() + '-01-01', end: today };
+    if (timeframe === 'custom') {
+      var cs = document.getElementById('range-start').value || null;
+      var ce = document.getElementById('range-end').value || null;
+      return { start: cs, end: ce };
+    }
+    return { start: null, end: null };  // 'all' / nothing selected
+  }
+
+  function filteredTotals() {
+    var r = getRange();
+    return dailyTotals.filter(function(t) {
+      if (r.start && t.date < r.start) return false;
+      if (r.end && t.date > r.end) return false;
+      return true;
+    });
+  }
+
+  function renderStats() {
+    var rows = filteredTotals();
+    var sum = 0;
+    rows.forEach(function(t) { if (t.value !== null && isFinite(t.value)) sum += t.value; });
+    var count = rows.length;
+
+    var totalEl = document.getElementById('stat-total');
+    var avgEl = document.getElementById('stat-avg');
+    var countEl = document.getElementById('stat-count');
+    var rangeEl = document.getElementById('stats-range');
+
+    if (count) {
+      totalEl.textContent = fmt(sum); totalEl.classList.remove('empty');
+      avgEl.textContent = fmt(sum / count); avgEl.classList.remove('empty');
+    } else {
+      totalEl.textContent = '\u2014'; totalEl.classList.add('empty');
+      avgEl.textContent = '\u2014'; avgEl.classList.add('empty');
+    }
+    countEl.textContent = count;
+
+    var r = getRange();
+    if (!r.start && !r.end) {
+      rangeEl.textContent = 'All logged days';
+    } else {
+      rangeEl.textContent = (r.start ? prettyDate(r.start) : 'Start') + ' \u2013 ' + (r.end ? prettyDate(r.end) : 'Today');
+    }
+  }
+
+  document.getElementById('timeframe-select').addEventListener('change', function() {
+    timeframe = this.value;
+    document.getElementById('custom-range').classList.toggle('open', timeframe === 'custom');
+    renderTotals();
+  });
+  document.getElementById('range-start').addEventListener('change', renderTotals);
+  document.getElementById('range-end').addEventListener('change', renderTotals);
+
   function renderTotals() {
+    renderStats();
     var list = document.getElementById('logs-list');
-    if (!dailyTotals.length) {
-      list.innerHTML = '<div class="empty-hint">No logged totals yet. Finish your day on the Tracker tab.</div>';
+    var rows = filteredTotals();
+    if (!rows.length) {
+      list.innerHTML = '<div class="empty-hint">' +
+        (dailyTotals.length ? 'No logged totals in this timeframe.' : 'No logged totals yet. Finish your day on the Tracker tab.') +
+        '</div>';
       return;
     }
-    list.innerHTML = dailyTotals.map(function(t) {
+    list.innerHTML = rows.map(function(t) {
       return '<div class="log-item">' +
         '<div class="log-date">' + escapeHtml(t.date) + '</div>' +
         '<span class="log-value" id="log-value-' + t.id + '">' + fmt(t.value) + '</span>' +
@@ -966,7 +1288,7 @@
       if (!isFinite(v)) { renderTotals(); return; }
       entry.value = v;
       try {
-        await fetch('/api/totals/' + id, {
+        await apiFetch('/api/totals/' + id, {
           method: 'PATCH', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ value: v })
         });
@@ -985,20 +1307,28 @@
     var entry = dailyTotals.find(function(t) { return t.id === id; });
     if (!entry) return;
     try {
-      var res = await fetch('/api/totals/' + id, { method: 'DELETE' });
+      var res = await apiFetch('/api/totals/' + id, { method: 'DELETE' });
       var data = await res.json();
       if (data.success) { dailyTotals = dailyTotals.filter(function(t) { return t.id !== id; }); renderTotals(); toast('Deleted'); }
       else toast('Delete failed');
     } catch(e) { toast('Error: ' + e.message); }
   };
 
+  // Reload everything that belongs to the active profile
+  function loadAllData() {
+    loadHabits();
+    loadMainTrackers();
+    loadDivisor();
+    loadTotals();
+    loadStopwatches();
+    loadPlan(true);
+  }
+
   // Init
-  loadHabits();
-  loadMainTrackers();
-  loadDivisor();
-  loadTotals();
-  loadStopwatches();
-  loadPlan();
+  (async function init() {
+    await loadProfiles();
+    loadAllData();
+  })();
 </script>
 </body>
 </html>
