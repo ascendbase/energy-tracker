@@ -169,9 +169,23 @@
   .log-info { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
   .log-date { font-size: 15px; font-weight: 600; min-width: 0; }
   .log-date input { width: 100%; max-width: 170px; padding: 4px 6px; font-size: 14px; font-weight: 600; background: rgba(255,255,255,0.9); border: 1px solid var(--accent); border-radius: 8px; font-family: inherit; color: var(--text); outline: none; }
-  .log-comment { font-size: 12px; font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .log-comment {
+    font-size: 12px; font-weight: 500; color: var(--muted); cursor: pointer;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    overflow: hidden; word-break: break-word; white-space: normal;
+  }
+  .log-comment:hover { color: var(--text); }
   .log-comment.empty { display: none; }
-  .log-comment input { width: 100%; padding: 3px 6px; font-size: 12px; font-weight: 500; font-family: inherit; color: var(--text); background: rgba(255,255,255,0.9); border: 1px solid var(--accent); border-radius: 8px; outline: none; }
+  /* Comment window */
+  .comment-meta { font-size: 13px; font-weight: 600; color: var(--muted); }
+  .comment-textarea {
+    width: 100%; min-height: 150px; max-height: 50vh; padding: 12px 14px; font-size: 15px; line-height: 1.45;
+    font-family: inherit; color: var(--text); background: rgba(255,255,255,0.8);
+    border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; outline: none; resize: vertical;
+  }
+  .comment-textarea:focus { border-color: rgba(0,0,0,0.35); }
+  .comment-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .modal.wide { max-width: 460px; }
   .log-mult {
     font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 6px 8px; min-width: 52px;
     text-align: center; background: rgba(0,0,0,0.04); border: 1px solid rgba(0,0,0,0.06);
@@ -259,7 +273,7 @@
     .log-date input { background-color: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.2); color-scheme: dark; }
     .log-mult { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.08); }
     .log-mult input { background-color: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.2); }
-    .log-comment input { background-color: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.2); }
+    .comment-textarea { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.12); }
     .timeframe-select, .date-input, .profile-select, .profile-name-input { background-color: rgba(255,255,255,0.08); color: var(--text); border-color: rgba(255,255,255,0.12); }
     .sw-item:hover { background: rgba(255,255,255,0.1); }
     .add-btn { background: #fff; color: #000; }
@@ -454,6 +468,20 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="comment-modal">
+  <div class="modal wide">
+    <div class="modal-header"><span>Comment</span> <button class="icon-btn" id="comment-close-btn" title="Close">&times;</button></div>
+    <div class="modal-body">
+      <div class="comment-meta" id="comment-modal-meta"></div>
+      <textarea id="comment-input" class="comment-textarea" placeholder="Write a comment..." maxlength="500"></textarea>
+      <div class="comment-actions">
+        <button class="icon-btn danger" id="comment-clear-btn" title="Remove comment">&#128465;</button>
+        <button class="add-btn" id="comment-save-btn" style="height: 44px; padding: 0 22px;">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
   // Tabs
   var tabs = document.querySelectorAll('.tab');
@@ -620,15 +648,6 @@
   // Habits (multiplier score list)
   var habits = [];
   var mainTrackers = [];
-
-  async function loadHabits() {
-    try {
-      var res = await apiFetch('/api/habits');
-      var data = await res.json();
-      habits = data.habits || [];
-      renderHabits();
-    } catch(e) { toast('Error: ' + e.message); }
-  }
 
   function renderHabits() {
     var list = document.getElementById('habits-list');
@@ -799,22 +818,15 @@
       if (data.success && data2.success) {
         habits.forEach(function(h) { h.value = null; });
         mainTrackers.forEach(function(t) { t.value = null; });
-        renderHabits(); renderMainTrackers(); loadTotals(); toast('Total saved & values reset');
+        renderHabits(); renderMainTrackers();
+        loadAllData();            // one request refreshes the logs (and everything else)
+        toast('Total saved & values reset');
       }
       else toast('Reset failed');
     } catch(e) { toast('Error: ' + e.message); }
   });
 
   // Main trackers (main score list)
-  async function loadMainTrackers() {
-    try {
-      var res = await apiFetch('/api/main-trackers');
-      var data = await res.json();
-      mainTrackers = data.trackers || [];
-      renderMainTrackers();
-    } catch(e) { toast('Error: ' + e.message); }
-  }
-
   function renderMainTrackers() {
     var list = document.getElementById('main-trackers-list');
     if (!mainTrackers.length) {
@@ -902,20 +914,6 @@
     // Skew-proof: base_ms is the server-computed elapsed sampled at base_time (client clock).
     // Only client-side deltas are used for ticking, so server/client clock offset cancels out.
     return sw.running ? sw.base_ms + (Date.now() - sw.base_time) : sw.base_ms;
-  }
-
-  async function loadStopwatches() {
-    try {
-      var res = await apiFetch('/api/stopwatches');
-      var data = await res.json();
-      var t = Date.now();
-      stopwatches = (data.stopwatches || []).map(function(sw) {
-        sw.base_ms = sw.current_ms;
-        sw.base_time = t;
-        return sw;
-      });
-      renderStopwatches();
-    } catch(e) { toast('Error: ' + e.message); }
   }
 
   function renderStopwatches() {
@@ -1065,19 +1063,6 @@
   });
 
   // Divisor (custom multiplier variable, persisted server-side)
-  async function loadDivisor() {
-    try {
-      var res = await apiFetch('/api/settings/multiplier-divisor');
-      var data = await res.json();
-      var v = parseFloat(data.value);
-      if (isFinite(v) && v > 0) {
-        divisor = v;
-        document.getElementById('divisor-input').value = data.value;
-      }
-      updateTotal();
-    } catch(e) { console.error(e); }
-  }
-
   async function saveDivisor() {
     var input = document.getElementById('divisor-input');
     var v = parseFloat(input.value);
@@ -1094,17 +1079,6 @@
   document.getElementById('divisor-input').addEventListener('change', saveDivisor);
 
   // List multiplier (multiplies the sum of the multiplier tracker list)
-  async function loadFactor() {
-    try {
-      var res = await apiFetch('/api/settings/multiplier-factor');
-      var data = await res.json();
-      var v = parseFloat(data.value);
-      factor = isFinite(v) ? v : 1;
-      document.getElementById('multiplier-factor-input').value = factor;
-      updateTotal();
-    } catch(e) { console.error(e); }
-  }
-
   async function saveFactor() {
     var input = document.getElementById('multiplier-factor-input');
     var raw = input.value.trim();
@@ -1200,15 +1174,6 @@
   }
   planPreview.addEventListener('click', editPlan);
 
-  async function loadPlan(force) {
-    try {
-      var res = await apiFetch('/api/plan');
-      var data = await res.json();
-      if (force || planArea.value === '') planArea.value = data.text || '';
-      showPlanPreview();
-    } catch(e) { console.error(e); }
-  }
-
   function autoSizePlan() {
     planArea.style.height = 'auto';
     planArea.style.height = planArea.scrollHeight + 'px';
@@ -1238,15 +1203,6 @@
 
   // Daily total logs
   var dailyTotals = [];
-
-  async function loadTotals() {
-    try {
-      var res = await apiFetch('/api/totals');
-      var data = await res.json();
-      dailyTotals = data.totals || [];
-      renderTotals();
-    } catch(e) { toast('Error: ' + e.message); }
-  }
 
   // Timeframe filtering + statistics (computed client-side from all logs)
   var timeframe = 'all';
@@ -1351,12 +1307,12 @@
         '<div class="log-info">' +
           '<div class="log-date" id="log-date-' + t.id + '">' + escapeHtml(t.date) + '</div>' +
           '<div class="log-comment' + (comment ? '' : ' empty') + '" id="log-comment-' + t.id + '" ' +
-            'title="' + escapeHtml(comment) + '">' + escapeHtml(comment) + '</div>' +
+            'onclick="editTotalComment(' + t.id + ')" title="Open comment">' + escapeHtml(comment) + '</div>' +
         '</div>' +
         '<span class="log-value" id="log-value-' + t.id + '" title="TOTAL">' + fmt(t.value) + '</span>' +
         '<span class="log-mult' + (hasMult ? '' : ' empty') + '" id="log-mult-' + t.id + '" ' +
           'title="Multiplier total (raw, not divided)">&times; ' + (hasMult ? fmt(t.multiplier) : '\u2014') + '</span>' +
-        '<button class="icon-btn" title="' + (comment ? 'Edit comment' : 'Add comment') + '" ' +
+        '<button class="icon-btn" title="' + (comment ? 'View / edit comment' : 'Add comment') + '" ' +
           'onclick="editTotalComment(' + t.id + ')">&#128172;</button>' +
         '<button class="icon-btn" title="Change date" onclick="editTotalDate(' + t.id + ')">&#128197;</button>' +
         '<button class="icon-btn" title="Edit scores" onclick="editTotal(' + t.id + ')">&#9998;</button>' +
@@ -1470,45 +1426,71 @@
     });
   };
 
+  // Comment window: shows the whole comment and edits it in one place.
+  var commentModal = document.getElementById('comment-modal');
+  var commentInput = document.getElementById('comment-input');
+  var commentEntryId = null;
+
   window.editTotalComment = function(id) {
     var entry = dailyTotals.find(function(t) { return t.id === id; });
     if (!entry) return;
-    var el = document.getElementById('log-comment-' + id);
-    if (!el) return;
-    var current = entry.comment ? String(entry.comment) : '';
-    el.classList.remove('empty');           // reveal the line even when it was empty
-    el.innerHTML = '<input type="text" maxlength="500" value="' + escapeHtml(current) + '" ' +
-      'id="log-comment-input-' + id + '" placeholder="Add a comment...">';
-    var input = document.getElementById('log-comment-input-' + id);
-    if (!input) return;
-    input.focus(); input.select();
-    var finished = false;
-    var commit = async function(save) {
-      if (finished) return;
-      finished = true;
-      var text = String(input.value).trim();
-      if (!save || text === current) { renderTotals(); return; }
-      try {
-        var res = await apiFetch('/api/totals/' + id, {
-          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ comment: text })   // '' clears the comment
-        });
-        var data = await res.json();
-        if (!data.success) {
-          toast(data.detail || 'Could not save the comment');
-        } else {
-          entry.comment = data.total.comment || '';
-          toast(text ? 'Comment saved' : 'Comment removed');
-        }
-      } catch(e) { toast('Error: ' + e.message); }
-      renderTotals();
-    };
-    input.addEventListener('blur', function() { commit(true); });
-    input.addEventListener('keydown', function(e) {
-      if (e.key === 'Enter') { e.preventDefault(); commit(true); }
-      else if (e.key === 'Escape') { e.preventDefault(); commit(false); }
-    });
+    commentEntryId = id;
+    var hasMult = entry.multiplier !== null && entry.multiplier !== undefined;
+    document.getElementById('comment-modal-meta').textContent =
+      entry.date + '   ·   TOTAL ' + fmt(entry.value) +
+      (hasMult ? '   ·   × ' + fmt(entry.multiplier) : '');
+    commentInput.value = entry.comment ? String(entry.comment) : '';
+    commentModal.classList.add('open');
+    commentInput.focus();
+    try { commentInput.setSelectionRange(commentInput.value.length, commentInput.value.length); }
+    catch(e) {}
   };
+
+  function closeCommentModal() {
+    commentModal.classList.remove('open');
+    commentEntryId = null;
+  }
+
+  async function saveComment() {
+    var id = commentEntryId;
+    if (id === null) return;
+    var entry = dailyTotals.find(function(t) { return t.id === id; });
+    if (!entry) { closeCommentModal(); return; }
+    var text = String(commentInput.value).trim();
+    var current = entry.comment ? String(entry.comment) : '';
+    if (text === current) { closeCommentModal(); return; }
+    try {
+      var res = await apiFetch('/api/totals/' + id, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ comment: text })   // '' clears the comment
+      });
+      var data = await res.json();
+      if (!data.success) {
+        toast(data.detail || 'Could not save the comment');
+        return;                                   // keep the window open so nothing is lost
+      }
+      entry.comment = data.total.comment || '';
+      toast(text ? 'Comment saved' : 'Comment removed');
+      closeCommentModal();
+      renderTotals();
+    } catch(e) { toast('Error: ' + e.message); }
+  }
+
+  function clearComment() {
+    commentInput.value = '';
+    saveComment();
+  }
+
+  document.getElementById('comment-save-btn').addEventListener('click', saveComment);
+  document.getElementById('comment-clear-btn').addEventListener('click', clearComment);
+  document.getElementById('comment-close-btn').addEventListener('click', closeCommentModal);
+  commentModal.addEventListener('click', function(e) {
+    if (e.target === commentModal) closeCommentModal();
+  });
+  commentInput.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') { e.preventDefault(); closeCommentModal(); }
+    else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveComment(); }
+  });
 
   window.deleteTotal = async function(id) {
     var entry = dailyTotals.find(function(t) { return t.id === id; });
@@ -1521,15 +1503,40 @@
     } catch(e) { toast('Error: ' + e.message); }
   };
 
-  // Reload everything that belongs to the active profile
-  function loadAllData() {
-    loadHabits();
-    loadMainTrackers();
-    loadDivisor();
-    loadFactor();
-    loadTotals();
-    loadStopwatches();
-    loadPlan(true);
+  // Everything that belongs to the active profile, loaded with ONE request
+  // (the server reads it in a single database round trip).
+  async function loadAllData() {
+    try {
+      var res = await apiFetch('/api/state');
+      var data = await res.json();
+
+      habits = data.habits || [];
+      mainTrackers = data.trackers || [];
+      dailyTotals = data.totals || [];
+
+      var now = Date.now();
+      stopwatches = (data.stopwatches || []).map(function(sw) {
+        sw.base_ms = sw.current_ms;
+        sw.base_time = now;
+        return sw;
+      });
+
+      var d = parseFloat(data.divisor);
+      if (isFinite(d) && d > 0) divisor = d;
+      document.getElementById('divisor-input').value = data.divisor;
+
+      var f = parseFloat(data.factor);
+      factor = isFinite(f) ? f : 1;
+      document.getElementById('multiplier-factor-input').value = factor;
+
+      planArea.value = data.plan || '';
+      showPlanPreview();
+
+      renderHabits();
+      renderMainTrackers();
+      renderStopwatches();
+      renderTotals();
+    } catch(e) { toast('Error: ' + e.message); }
   }
 
   // Init

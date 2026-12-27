@@ -73,8 +73,10 @@ def get_profile_id(x_profile_id: Optional[str] = Header(default=None)) -> int:
         pid = int(x_profile_id) if x_profile_id else 1
     except (TypeError, ValueError):
         pid = 1
-    if not db.get_profile(pid):
-        raise HTTPException(status_code=404, detail=f"Profile {pid} not found")
+    if not db.profile_exists(pid):
+        db.get_profiles()   # maybe created by another process since we last looked
+        if not db.profile_exists(pid):
+            raise HTTPException(status_code=404, detail=f"Profile {pid} not found")
     return pid
 
 
@@ -300,6 +302,17 @@ def _clean_comment(value: Optional[str]) -> Optional[str]:
             detail=f"Comment is too long (max {MAX_COMMENT_LENGTH} characters)"
         )
     return text
+
+
+@app.get("/api/state")
+def get_profile_state(pid: int = Depends(get_profile_id)):
+    """Everything the UI needs for the active profile in ONE request.
+
+    Habits, multiplier trackers, logs, stopwatches, settings and the plan are
+    read with a single query, so a page load costs one database round trip
+    instead of one per resource.
+    """
+    return db.get_state(pid)
 
 
 @app.get("/api/totals")

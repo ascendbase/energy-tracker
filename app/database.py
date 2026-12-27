@@ -11,6 +11,7 @@ Schema:
 import os
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 
 # ── Turso support (optional) ──────────────────────────────────────
@@ -39,33 +40,63 @@ else:
     )
 _LOCAL_DB = os.environ.get("DATABASE_PATH", _DEFAULT_PATH)
 
-_thread_local = threading.local()
+# Cached per-profile state (see get_state). Any write clears it.
+_STATE_CACHE: dict[int, tuple[float, dict]] = {}
+STATE_TTL = 15.0   # seconds; keeps another device's changes from going stale too long
+
+# Cached profile list (see get_profiles). Any write clears it.
+_PROFILES_CACHE: tuple[float, list[dict]] | None = None
+
+# Profile ids known to exist, so requests don't spend a round trip verifying them.
+_KNOWN_PROFILES: set[int] = set()
+
+_conn_lock = threading.RLock()
+_conn = None
 
 
 def _get_conn():
-    """Get a thread-local database connection."""
-    if not hasattr(_thread_local, "conn"):
-        if _USE_TURSO:
-            _thread_local.conn = libsql.connect(_turso_url, auth_token=_turso_token)
-        else:
-            os.makedirs(os.path.dirname(_LOCAL_DB), exist_ok=True)
-            _thread_local.conn = sqlite3.connect(_LOCAL_DB, check_same_thread=False)
-            _thread_local.conn.row_factory = sqlite3.Row
-            _thread_local.conn.execute("PRAGMA journal_mode=WAL;")
-            _thread_local.conn.execute("PRAGMA foreign_keys=ON;")
-    return _thread_local.conn
+    """The single shared database connection, opened on first use.
+
+    A shared connection keeps the (remote) connection handshake to once per
+    process instead of once per worker thread, which was a large part of the
+    per-request latency. All access is serialised by get_conn().
+    """
+    global _conn
+    if _conn is None:
+        with _conn_lock:
+            if _conn is None:
+                if _USE_TURSO:
+                    _conn = libsql.connect(_turso_url, auth_token=_turso_token)
+                else:
+                    os.makedirs(os.path.dirname(_LOCAL_DB), exist_ok=True)
+                    _conn = sqlite3.connect(_LOCAL_DB, check_same_thread=False)
+                    _conn.row_factory = sqlite3.Row
+                    _conn.execute("PRAGMA journal_mode=WAL;")
+                    _conn.execute("PRAGMA foreign_keys=ON;")
+    return _conn
 
 
 @contextmanager
-def get_conn():
-    """Context manager that yields a connection and commits on success."""
-    conn = _get_conn()
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
+def get_conn(commit: bool = True):
+    """Yield the shared connection, serialised by a lock.
+
+    Reads pass commit=False: on a remote database every extra round trip is
+    expensive, and committing a read buys nothing. Writes commit and drop the
+    cached profile list/state so the next read is fresh.
+    """
+    global _PROFILES_CACHE
+    with _conn_lock:
+        conn = _get_conn()
+        try:
+            yield conn
+            if commit:
+                conn.commit()
+                _STATE_CACHE.clear()
+                _PROFILES_CACHE = None
+        except Exception:
+            if commit:
+                conn.rollback()
+            raise
 
 
 def _row_to_dict(row, cursor=None) -> dict:
@@ -178,6 +209,39 @@ def _add_column_if_missing(conn, table: str, column: str, decl: str):
         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
 
 
+# What the current version of the app needs, used as a one-read schema check so
+# start-up doesn't spend dozens of remote round trips re-running DDL.
+_SCHEMA_TABLES = {
+    "profiles": ("name",),
+    "habits": ("profile_id",),
+    "main_trackers": ("profile_id",),
+    "stopwatches": ("profile_id",),
+    "notes": ("profile_id",),
+    "daily_totals": ("profile_id", "multiplier", "comment"),
+    "settings": ("profile_id",),
+    "daily_plan": ("profile_id",),
+}
+_REQUIRED_INDEXES = (
+    "idx_daily_totals_profile_date",
+    "idx_settings_profile_key",
+    "idx_daily_plan_profile",
+)
+
+
+def _schema_is_current(conn) -> bool:
+    """Single read: does the database already match this app version?"""
+    rows = _fetch_all(
+        conn, "SELECT type, name, sql FROM sqlite_master WHERE type IN ('table', 'index')"
+    )
+    tables = {r["name"]: (r["sql"] or "").lower() for r in rows if r["type"] == "table"}
+    indexes = {r["name"] for r in rows if r["type"] == "index"}
+    for table, columns in _SCHEMA_TABLES.items():
+        sql = tables.get(table)
+        if sql is None or any(col not in sql for col in columns):
+            return False
+    return all(name in indexes for name in _REQUIRED_INDEXES)
+
+
 def _migrate_to_profiles(conn):
     """Upgrade a pre-profiles database.
 
@@ -218,6 +282,12 @@ def _migrate_to_profiles(conn):
 
 def init_db():
     """Create tables if they don't exist and migrate older databases."""
+    # Fast path: one read tells us whether anything needs doing at all.
+    with get_conn(commit=False) as conn:
+        if _schema_is_current(conn):
+            invalidate_state()
+            return
+
     with get_conn() as conn:
         # ── Profiles ──
         conn.execute("""
@@ -317,12 +387,33 @@ def init_db():
 # ── Profiles ──────────────────────────────────────────────────────
 
 def get_profiles() -> list[dict]:
-    with get_conn() as conn:
-        return _fetch_all(conn, "SELECT id, name, created_at FROM profiles ORDER BY id")
+    """All profiles (cached briefly; any write refreshes it)."""
+    global _PROFILES_CACHE
+    cached = _PROFILES_CACHE
+    if cached and cached[0] > time.time():
+        return cached[1]
+    with get_conn(commit=False) as conn:
+        rows = _fetch_all(conn, "SELECT id, name, created_at FROM profiles ORDER BY id")
+    _KNOWN_PROFILES.clear()
+    _KNOWN_PROFILES.update(r["id"] for r in rows)
+    _PROFILES_CACHE = (time.time() + STATE_TTL, rows)
+    return rows
+
+
+def profile_exists(profile_id: int) -> bool:
+    """True if the profile exists — answered from memory when already known,
+    so requests don't spend a remote round trip verifying it."""
+    if profile_id in _KNOWN_PROFILES:
+        return True
+    with get_conn(commit=False) as conn:
+        row = _fetch_one(conn, "SELECT id FROM profiles WHERE id = ?", (profile_id,))
+    if row:
+        _KNOWN_PROFILES.add(profile_id)
+    return bool(row)
 
 
 def get_profile(profile_id: int) -> dict | None:
-    with get_conn() as conn:
+    with get_conn(commit=False) as conn:
         return _fetch_one(
             conn, "SELECT id, name, created_at FROM profiles WHERE id = ?", (profile_id,)
         )
@@ -341,6 +432,7 @@ def create_profile(name: str) -> dict:
         conn.execute(
             "INSERT OR IGNORE INTO daily_plan (profile_id, content) VALUES (?, '')", (pid,)
         )
+        _KNOWN_PROFILES.add(pid)
         return _fetch_one(conn, "SELECT id, name, created_at FROM profiles WHERE id = ?", (pid,))
 
 
@@ -359,13 +451,14 @@ def delete_profile(profile_id: int) -> bool:
             if _table_exists(conn, table):
                 conn.execute(f"DELETE FROM {table} WHERE profile_id = ?", (profile_id,))
         cur = conn.execute("DELETE FROM profiles WHERE id = ?", (profile_id,))
+        _KNOWN_PROFILES.discard(profile_id)
         return cur.rowcount > 0
 
 
 # ── Habits ────────────────────────────────────────────────────────
 
 def get_habits(profile_id: int = 1) -> list[dict]:
-    with get_conn() as conn:
+    with get_conn(commit=False) as conn:
         return _fetch_all(
             conn,
             "SELECT id, name, value FROM habits WHERE profile_id = ? ORDER BY position, id",
@@ -401,7 +494,7 @@ def rename_habit(habit_id: int, name: str, profile_id: int = 1) -> dict | None:
 # ── Main trackers (main score list) ───────────────────────────────
 
 def get_main_trackers(profile_id: int = 1) -> list[dict]:
-    with get_conn() as conn:
+    with get_conn(commit=False) as conn:
         return _fetch_all(
             conn,
             "SELECT id, name, value FROM main_trackers "
@@ -468,7 +561,7 @@ def reset_main_trackers(profile_id: int = 1) -> int:
 # ── Settings (custom multiplier divisor) ──────────────────────────
 
 def get_setting(key: str, default: str = "", profile_id: int = 1) -> str:
-    with get_conn() as conn:
+    with get_conn(commit=False) as conn:
         row = _fetch_one(
             conn, "SELECT value FROM settings WHERE profile_id = ? AND key = ?",
             (profile_id, key)
@@ -485,7 +578,7 @@ def get_daily_totals(profile_id: int = 1) -> list[dict]:
     NULL for entries saved before that was tracked) and `comment` (free text,
     '' or NULL when there is none).
     """
-    with get_conn() as conn:
+    with get_conn(commit=False) as conn:
         return _fetch_all(
             conn,
             "SELECT id, date, value, multiplier, comment FROM daily_totals "
@@ -600,7 +693,7 @@ def create_note(title: str, content: str = "", profile_id: int = 1) -> dict:
 
 def get_all_notes(profile_id: int = 1) -> list[dict]:
     """Get all notes of a profile, ordered by most recently updated."""
-    with get_conn() as conn:
+    with get_conn(commit=False) as conn:
         return _fetch_all(
             conn, "SELECT * FROM notes WHERE profile_id = ? ORDER BY updated_at DESC",
             (profile_id,)
@@ -608,7 +701,7 @@ def get_all_notes(profile_id: int = 1) -> list[dict]:
 
 
 def get_note(note_id: int, profile_id: int = 1) -> dict | None:
-    with get_conn() as conn:
+    with get_conn(commit=False) as conn:
         return _fetch_one(
             conn, "SELECT * FROM notes WHERE id = ? AND profile_id = ?",
             (note_id, profile_id)
@@ -651,7 +744,7 @@ def delete_note(note_id: int, profile_id: int = 1) -> bool:
 def search_notes(query: str, profile_id: int = 1) -> list[dict]:
     """Search notes by title or content."""
     pattern = f"%{query}%"
-    with get_conn() as conn:
+    with get_conn(commit=False) as conn:
         return _fetch_all(
             conn,
             "SELECT * FROM notes WHERE profile_id = ? "
@@ -662,7 +755,7 @@ def search_notes(query: str, profile_id: int = 1) -> list[dict]:
 
 def get_daily_plan(profile_id: int = 1) -> str:
     """Return a profile's daily plan text ('' if none saved)."""
-    with get_conn() as conn:
+    with get_conn(commit=False) as conn:
         row = _fetch_one(
             conn, "SELECT content FROM daily_plan WHERE profile_id = ?", (profile_id,)
         )
@@ -689,13 +782,12 @@ def set_daily_plan(text: str, profile_id: int = 1) -> str:
 # across reloads and devices.
 
 def _now_ms() -> int:
-    import time
     return int(time.time() * 1000)
 
 
 def get_stopwatches(profile_id: int = 1) -> list[dict]:
     now = _now_ms()
-    with get_conn() as conn:
+    with get_conn(commit=False) as conn:
         rows = _fetch_all(
             conn,
             "SELECT id, name, elapsed_ms, running, started_at FROM stopwatches "
@@ -827,3 +919,103 @@ def reset_habits(profile_id: int = 1) -> int:
     with get_conn() as conn:
         cur = conn.execute("UPDATE habits SET value = NULL WHERE profile_id = ?", (profile_id,))
         return cur.rowcount
+
+
+# ── Whole-profile state (one round trip) ──────────────────────────
+# The UI needs habits, trackers, logs, stopwatches, settings and the plan on
+# every load. Fetching them one endpoint at a time made the app unusable over
+# a remote database (~600 ms per round trip), so they are read with a single
+# query and cached briefly.
+
+_STATE_QUERY = """
+    SELECT 'habits' AS kind, id, name, value, NULL AS text1, NULL AS real1, NULL AS text2,
+           position AS num1, NULL AS num2, NULL AS num3, NULL AS num4, NULL AS text3
+      FROM habits WHERE profile_id = ?
+    UNION ALL
+    SELECT 'trackers', id, name, value, NULL, NULL, NULL, position, NULL, NULL, NULL, NULL
+      FROM main_trackers WHERE profile_id = ?
+    UNION ALL
+    SELECT 'totals', id, NULL, value, date, multiplier, comment, NULL, NULL, NULL, NULL, NULL
+      FROM daily_totals WHERE profile_id = ?
+    UNION ALL
+    SELECT 'stopwatches', id, name, NULL, NULL, NULL, NULL, position, elapsed_ms, running,
+           started_at, NULL
+      FROM stopwatches WHERE profile_id = ?
+    UNION ALL
+    SELECT 'settings', NULL, NULL, value, key, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+      FROM settings WHERE profile_id = ?
+    UNION ALL
+    SELECT 'plan', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, content
+      FROM daily_plan WHERE profile_id = ?
+"""
+
+
+def invalidate_state():
+    """Drop cached profile list/state (any write already does this)."""
+    global _PROFILES_CACHE
+    _STATE_CACHE.clear()
+    _PROFILES_CACHE = None
+
+
+def get_state(profile_id: int) -> dict:
+    """Everything the UI needs for a profile, from ONE query.
+
+    Results are cached for STATE_TTL seconds; every write clears the cache, so
+    this process always serves what it just stored. Changes made by another
+    device show up after at most STATE_TTL seconds.
+    """
+    cached = _STATE_CACHE.get(profile_id)
+    if cached and cached[0] > time.time():
+        return cached[1]
+
+    with get_conn(commit=False) as conn:
+        rows = _fetch_all(conn, _STATE_QUERY, (profile_id,) * 6)
+
+    now_ms = _now_ms()
+    habits, trackers, totals, stopwatches = [], [], [], []
+    settings: dict[str, str] = {}
+    plan = ""
+
+    for r in rows:
+        kind = r["kind"]
+        if kind == "habits":
+            habits.append({"id": r["id"], "name": r["name"], "value": r["value"], "_pos": r["num1"]})
+        elif kind == "trackers":
+            trackers.append({"id": r["id"], "name": r["name"], "value": r["value"], "_pos": r["num1"]})
+        elif kind == "totals":
+            totals.append({"id": r["id"], "date": r["text1"], "value": r["value"],
+                           "multiplier": r["real1"], "comment": r["text2"]})
+        elif kind == "stopwatches":
+            running = bool(r["num3"])
+            elapsed = int(r["num2"] or 0)
+            started = r["num4"]
+            stopwatches.append({
+                "id": r["id"], "name": r["name"], "elapsed_ms": elapsed,
+                "running": running, "started_at": started, "_pos": r["num1"],
+                "current_ms": elapsed + (now_ms - int(started)) if running and started else elapsed,
+            })
+        elif kind == "settings":
+            settings[r["text1"]] = r["value"]
+        elif kind == "plan":
+            plan = r["text3"] or ""
+
+    def by_position(items: list[dict]) -> list[dict]:
+        items.sort(key=lambda x: (x["_pos"] if x["_pos"] is not None else 0, x["id"]))
+        for item in items:
+            item.pop("_pos", None)
+        return items
+
+    totals.sort(key=lambda t: t["date"], reverse=True)
+
+    payload = {
+        "profile_id": profile_id,
+        "habits": by_position(habits),
+        "trackers": by_position(trackers),
+        "totals": totals,
+        "stopwatches": by_position(stopwatches),
+        "divisor": settings.get("multiplier_divisor", _DEFAULT_DIVISOR),
+        "factor": settings.get("multiplier_factor", "1"),
+        "plan": plan,
+    }
+    _STATE_CACHE[profile_id] = (time.time() + STATE_TTL, payload)
+    return payload
