@@ -128,6 +128,8 @@ _DDL_DAILY_TOTALS = """
         profile_id INTEGER NOT NULL DEFAULT 1,
         date       TEXT NOT NULL,
         value      REAL NOT NULL,
+        multiplier REAL,
+        comment    TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
@@ -168,6 +170,12 @@ def _column_exists(conn, table: str, column: str) -> bool:
         if name == column:
             return True
     return False
+
+
+def _add_column_if_missing(conn, table: str, column: str, decl: str):
+    """Add a column to an existing table (used for small additive upgrades)."""
+    if _table_exists(conn, table) and not _column_exists(conn, table, column):
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
 
 
 def _migrate_to_profiles(conn):
@@ -271,6 +279,10 @@ def init_db():
 
         # Older databases: attach everything that exists to profile 1.
         _migrate_to_profiles(conn)
+
+        # Additive upgrades (databases created before the multiplier-only log).
+        _add_column_if_missing(conn, "daily_totals", "multiplier", "REAL")
+        _add_column_if_missing(conn, "daily_totals", "comment", "TEXT")
 
         # ── Uniqueness (per profile) + lookup indexes ──
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_daily_totals_profile_date "
@@ -467,48 +479,71 @@ def get_setting(key: str, default: str = "", profile_id: int = 1) -> str:
 # ── Daily total history (logs) ────────────────────────────────────
 
 def get_daily_totals(profile_id: int = 1) -> list[dict]:
-    """All saved daily TOTAL scores of a profile, newest first."""
+    """All saved daily TOTAL scores of a profile, newest first.
+
+    Each entry has `value` (the TOTAL), `multiplier` (the raw multiplier total,
+    NULL for entries saved before that was tracked) and `comment` (free text,
+    '' or NULL when there is none).
+    """
     with get_conn() as conn:
         return _fetch_all(
             conn,
-            "SELECT id, date, value FROM daily_totals WHERE profile_id = ? ORDER BY date DESC",
+            "SELECT id, date, value, multiplier, comment FROM daily_totals "
+            "WHERE profile_id = ? ORDER BY date DESC",
             (profile_id,)
         )
 
 
-def save_daily_total(date: str, value: float, profile_id: int = 1) -> dict:
-    """Insert or update the TOTAL score for a given date (one entry per day, per profile)."""
+def save_daily_total(date: str, value: float, profile_id: int = 1,
+                     multiplier: float | None = None,
+                     comment: str | None = None) -> dict:
+    """Insert or update the scores for a given date (one entry per day, per profile).
+
+    `multiplier` and `comment` are only overwritten when a value is supplied
+    (None = keep), so saving a day without them never erases what was logged.
+    """
     with get_conn() as conn:
         conn.execute(
-            "INSERT INTO daily_totals (profile_id, date, value, updated_at) "
-            "VALUES (?, ?, ?, datetime('now')) "
+            "INSERT INTO daily_totals (profile_id, date, value, multiplier, comment, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, datetime('now')) "
             "ON CONFLICT(profile_id, date) DO UPDATE SET "
-            "value = excluded.value, updated_at = datetime('now')",
-            (profile_id, date, value)
+            "value = excluded.value, "
+            "multiplier = COALESCE(excluded.multiplier, daily_totals.multiplier), "
+            "comment = COALESCE(excluded.comment, daily_totals.comment), "
+            "updated_at = datetime('now')",
+            (profile_id, date, value, multiplier, comment)
         )
         return _fetch_one(
-            conn, "SELECT id, date, value FROM daily_totals WHERE profile_id = ? AND date = ?",
+            conn,
+            "SELECT id, date, value, multiplier, comment FROM daily_totals "
+            "WHERE profile_id = ? AND date = ?",
             (profile_id, date)
         )
 
 
 def update_daily_total(entry_id: int, value: float | None = None,
-                       date: str | None = None, profile_id: int = 1) -> dict | None:
-    """Update a log entry's value and/or date.
+                       date: str | None = None, multiplier: float | None = None,
+                       comment: str | None = None, profile_id: int = 1) -> dict | None:
+    """Update a log entry's value, date, multiplier total and/or comment.
 
     Raises ValueError('duplicate_date') when `date` is already used by another
     entry of the same profile (there is one log per day). Returns None if the
-    entry does not belong to the profile.
+    entry does not belong to the profile. Fields left as None stay unchanged;
+    an empty `comment` clears the stored one.
     """
     with get_conn() as conn:
         row = _fetch_one(
-            conn, "SELECT id, date, value FROM daily_totals WHERE id = ? AND profile_id = ?",
+            conn,
+            "SELECT id, date, value, multiplier, comment FROM daily_totals "
+            "WHERE id = ? AND profile_id = ?",
             (entry_id, profile_id)
         )
         if not row:
             return None
         new_value = row["value"] if value is None else value
         new_date = row["date"] if date is None else date
+        new_multiplier = row["multiplier"] if multiplier is None else multiplier
+        new_comment = row["comment"] if comment is None else comment
         if date is not None and date != row["date"]:
             clash = _fetch_one(
                 conn,
@@ -518,12 +553,14 @@ def update_daily_total(entry_id: int, value: float | None = None,
             if clash:
                 raise ValueError("duplicate_date")
         conn.execute(
-            "UPDATE daily_totals SET value = ?, date = ?, updated_at = datetime('now') "
-            "WHERE id = ? AND profile_id = ?",
-            (new_value, new_date, entry_id, profile_id)
+            "UPDATE daily_totals SET value = ?, date = ?, multiplier = ?, comment = ?, "
+            "updated_at = datetime('now') WHERE id = ? AND profile_id = ?",
+            (new_value, new_date, new_multiplier, new_comment, entry_id, profile_id)
         )
         return _fetch_one(
-            conn, "SELECT id, date, value FROM daily_totals WHERE id = ? AND profile_id = ?",
+            conn,
+            "SELECT id, date, value, multiplier, comment FROM daily_totals "
+            "WHERE id = ? AND profile_id = ?",
             (entry_id, profile_id)
         )
 

@@ -7,6 +7,7 @@ Vercel:     api/index.py imports `app` from here
 
 import os
 import re
+import math
 from datetime import datetime
 from fastapi import FastAPI, HTTPException, Depends, Header
 from fastapi.staticfiles import StaticFiles
@@ -249,29 +250,6 @@ def reset_main_trackers(pid: int = Depends(get_profile_id)):
 
 # ── API: Daily total history (logs) ───────────────────────────────
 
-class DailyTotalSaveRequest(BaseModel):
-    value: float
-    date: Optional[str] = None  # YYYY-MM-DD; defaults to server date
-
-
-class DailyTotalUpdateRequest(BaseModel):
-    value: Optional[float] = None
-    date: Optional[str] = None   # YYYY-MM-DD; only send what should change
-
-
-@app.get("/api/totals")
-def list_daily_totals(pid: int = Depends(get_profile_id)):
-    """All saved daily TOTAL scores of the active profile, newest first."""
-    return {"totals": db.get_daily_totals(pid)}
-
-
-@app.post("/api/totals")
-def save_daily_total(req: DailyTotalSaveRequest, pid: int = Depends(get_profile_id)):
-    date = (req.date or "").strip() or datetime.now().strftime("%Y-%m-%d")
-    entry = db.save_daily_total(date, req.value, pid)
-    return {"success": True, "total": entry}
-
-
 _LOG_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -286,16 +264,80 @@ def _valid_log_date(date: str) -> bool:
         return False
 
 
+class DailyTotalSaveRequest(BaseModel):
+    value: float
+    date: Optional[str] = None  # YYYY-MM-DD; defaults to server date
+    multiplier: Optional[float] = None  # raw multiplier total for that day
+    comment: Optional[str] = None
+
+
+class DailyTotalUpdateRequest(BaseModel):
+    value: Optional[float] = None
+    date: Optional[str] = None   # YYYY-MM-DD; only send what should change
+    multiplier: Optional[float] = None
+    comment: Optional[str] = None   # '' clears the stored comment
+
+
+def _finite(value) -> bool:
+    """True when a number is finite (SQLite would happily store inf/nan)."""
+    return value is None or math.isfinite(value)
+
+
+MAX_COMMENT_LENGTH = 500
+
+
+def _clean_comment(value: Optional[str]) -> Optional[str]:
+    """Normalise a comment for storage.
+
+    None means "not sent -> leave the stored comment alone"; '' clears it.
+    """
+    if value is None:
+        return None
+    text = value.strip()
+    if len(text) > MAX_COMMENT_LENGTH:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Comment is too long (max {MAX_COMMENT_LENGTH} characters)"
+        )
+    return text
+
+
+@app.get("/api/totals")
+def list_daily_totals(pid: int = Depends(get_profile_id)):
+    """All saved daily scores of the active profile, newest first.
+
+    Every entry carries `value` (the TOTAL), `multiplier` (the raw multiplier
+    total, null for entries saved before it was tracked) and `comment`.
+    """
+    return {"totals": db.get_daily_totals(pid)}
+
+
+@app.post("/api/totals")
+def save_daily_total(req: DailyTotalSaveRequest, pid: int = Depends(get_profile_id)):
+    date = (req.date or "").strip() or datetime.now().strftime("%Y-%m-%d")
+    if date and (req.date or "").strip() and not _valid_log_date(date):
+        raise HTTPException(status_code=400, detail="Date must be in YYYY-MM-DD format")
+    if not _finite(req.value) or not _finite(req.multiplier):
+        raise HTTPException(status_code=400, detail="Scores must be finite numbers")
+    comment = _clean_comment(req.comment)
+    entry = db.save_daily_total(date, req.value, pid, multiplier=req.multiplier, comment=comment)
+    return {"success": True, "total": entry}
+
+
 @app.patch("/api/totals/{entry_id}")
 def edit_daily_total(entry_id: int, req: DailyTotalUpdateRequest, pid: int = Depends(get_profile_id)):
-    """Change a log's value and/or its date (one log per day, per profile)."""
+    """Change a log's value, date, multiplier total and/or comment (one log per day, per profile)."""
     date = (req.date or "").strip() or None
-    if req.value is None and date is None:
+    if req.value is None and date is None and req.multiplier is None and req.comment is None:
         raise HTTPException(status_code=400, detail="Nothing to update")
     if date is not None and not _valid_log_date(date):
         raise HTTPException(status_code=400, detail="Date must be in YYYY-MM-DD format")
+    if not _finite(req.value) or not _finite(req.multiplier):
+        raise HTTPException(status_code=400, detail="Scores must be finite numbers")
+    comment = _clean_comment(req.comment)
     try:
-        entry = db.update_daily_total(entry_id, value=req.value, date=date, profile_id=pid)
+        entry = db.update_daily_total(entry_id, value=req.value, date=date,
+                                      multiplier=req.multiplier, comment=comment, profile_id=pid)
     except ValueError:
         raise HTTPException(status_code=409, detail="A log already exists for that date")
     if not entry:
@@ -311,7 +353,6 @@ def remove_daily_total(entry_id: int, pid: int = Depends(get_profile_id)):
     return {"success": True}
 
 
-# ── API: Settings ─────────────────────────────────────────────────
 # ── API: Settings ─────────────────────────────────────────────────
 
 class SettingRequest(BaseModel):
@@ -333,6 +374,25 @@ def set_multiplier_divisor(req: SettingRequest, pid: int = Depends(get_profile_i
     except ValueError:
         raise HTTPException(status_code=400, detail="Divisor must be a positive number")
     return {"success": True, "value": db.set_setting("multiplier_divisor", raw, pid)}
+
+
+@app.get("/api/settings/multiplier-factor")
+def get_multiplier_factor(pid: int = Depends(get_profile_id)):
+    """Factor applied to the sum of the multiplier tracker list."""
+    return {"value": db.get_setting("multiplier_factor", "1", pid)}
+
+
+@app.put("/api/settings/multiplier-factor")
+def set_multiplier_factor(req: SettingRequest, pid: int = Depends(get_profile_id)):
+    """Set the factor that multiplies the sum of the multiplier tracker list."""
+    raw = req.value.strip() or "1"
+    try:
+        val = float(raw)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Multiplier must be a number")
+    if not math.isfinite(val):
+        raise HTTPException(status_code=400, detail="Multiplier must be a finite number")
+    return {"success": True, "value": db.set_setting("multiplier_factor", raw, pid)}
 
 
 # ── API: Daily plan ───────────────────────────────────────────────

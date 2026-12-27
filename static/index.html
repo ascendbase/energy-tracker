@@ -111,6 +111,9 @@
   .divisor-input:focus { border-color: rgba(0,0,0,0.35); }
   .score-chip { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: none; letter-spacing: 0; background: rgba(0,0,0,0.06); padding: 3px 10px; border-radius: 999px; }
   .score-chip.empty { opacity: 0.5; }
+  /* List multiplier input (multiplies the multiplier tracker list total) */
+  .factor-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-shrink: 0; }
+  .factor-label { font-size: 13px; font-weight: 600; color: var(--muted); }
 
   /* Final TS */
   .final { margin-top: 18px; }
@@ -159,13 +162,28 @@
 
   /* Daily total logs */
   .log-item {
-    display: flex; align-items: center; gap: 10px;
+    display: flex; align-items: center; gap: 6px;
     padding: 8px 10px; background: var(--panel-bg);
-    border: 1px solid var(--panel-border); border-radius: 14px; margin-bottom: 10px; height: 56px; flex-shrink: 0; overflow: hidden;
+    border: 1px solid var(--panel-border); border-radius: 14px; margin-bottom: 10px; min-height: 56px; flex-shrink: 0; overflow: hidden;
   }
-  .log-date { flex: 1; font-size: 15px; font-weight: 600; min-width: 0; }
+  .log-info { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+  .log-date { font-size: 15px; font-weight: 600; min-width: 0; }
   .log-date input { width: 100%; max-width: 170px; padding: 4px 6px; font-size: 14px; font-weight: 600; background: rgba(255,255,255,0.9); border: 1px solid var(--accent); border-radius: 8px; font-family: inherit; color: var(--text); outline: none; }
-  .log-value { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 6px 10px; min-width: 70px; text-align: center; background: rgba(255,255,255,0.8); border: 1px solid rgba(0,0,0,0.08); border-radius: 10px; flex-shrink: 0; }
+  .log-comment { font-size: 12px; font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .log-comment.empty { display: none; }
+  .log-comment input { width: 100%; padding: 3px 6px; font-size: 12px; font-weight: 500; font-family: inherit; color: var(--text); background: rgba(255,255,255,0.9); border: 1px solid var(--accent); border-radius: 8px; outline: none; }
+  .log-mult {
+    font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 6px 8px; min-width: 52px;
+    text-align: center; background: rgba(0,0,0,0.04); border: 1px solid rgba(0,0,0,0.06);
+    border-radius: 10px; flex-shrink: 0; color: var(--muted);
+  }
+  .log-mult.empty { opacity: 0.5; }
+  .log-mult input { width: 100%; padding: 4px 6px; font-size: 14px; font-weight: 700; text-align: center; background: rgba(255,255,255,0.9); border: 1px solid var(--accent); border-radius: 8px; font-family: inherit; color: var(--text); outline: none; }
+  /* while editing, the two score cells grow and the icon buttons step aside */
+  .log-item.editing { gap: 8px; }
+  .log-item.editing .icon-btn { display: none; }
+  .log-item.editing .log-value, .log-item.editing .log-mult { flex: 1 1 0; min-width: 0; }
+  .log-value { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 6px 8px; min-width: 58px; text-align: center; background: rgba(255,255,255,0.8); border: 1px solid rgba(0,0,0,0.08); border-radius: 10px; flex-shrink: 0; }
   .log-value input { width: 100%; padding: 4px 6px; font-size: 15px; font-weight: 700; text-align: center; background: rgba(255,255,255,0.9); border: 1px solid var(--accent); border-radius: 8px; font-family: inherit; color: var(--text); outline: none; }
   #logs-list { width: 100%; max-width: 100%; flex: 0 0 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; max-height: calc(6 * 56px + 5 * 10px); }
 
@@ -239,6 +257,9 @@
     .add-row input, .habit-value, .plan-area, .plan-preview, .sw-name input, .sw-time, .divisor-input { background: rgba(255,255,255,0.08); color: var(--text); border-color: rgba(255,255,255,0.12); }
     .sw-time.running { color: var(--success); border-color: rgba(52,199,89,0.5); }
     .log-date input { background-color: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.2); color-scheme: dark; }
+    .log-mult { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.08); }
+    .log-mult input { background-color: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.2); }
+    .log-comment input { background-color: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.2); }
     .timeframe-select, .date-input, .profile-select, .profile-name-input { background-color: rgba(255,255,255,0.08); color: var(--text); border-color: rgba(255,255,255,0.12); }
     .sw-item:hover { background: rgba(255,255,255,0.1); }
     .add-btn { background: #fff; color: #000; }
@@ -285,6 +306,12 @@
     .icon-btn { width: 30px; height: 30px; flex: 0 0 30px; font-size: 12px; }
     .sw-item { padding: 10px; margin-bottom: 8px; }
     .sw-time { font-size: 15px; min-width: 74px; }
+    /* log row: tighter so date + both scores + 4 buttons fit on a phone */
+    .log-item { gap: 4px; padding: 8px 6px; }
+    .log-item .icon-btn { width: 28px; height: 28px; flex: 0 0 28px; }
+    .log-date { font-size: 14px; }
+    .log-value { min-width: 50px; padding: 6px 4px; font-size: 15px; }
+    .log-mult { min-width: 46px; padding: 6px 4px; font-size: 13px; }
   }
 </style>
 </head>
@@ -319,6 +346,11 @@
         <span class="score-chip" id="multiplier-sum">&mdash;</span>
         <span class="score-chip" id="multiplier-score">&mdash;</span>
       </span>
+    </div>
+    <div class="factor-row">
+      <span class="factor-label">List multiplier &times;</span>
+      <input type="number" step="any" id="multiplier-factor-input" class="divisor-input" placeholder="1"
+             title="Multiplies the sum of the multiplier trackers below">
     </div>
     <div id="main-trackers-list"></div>
     <div class="add-row">
@@ -617,8 +649,9 @@
     updateTotal();
   }
 
-  // Total = (multiplier sum ÷ divisor) × main sum
+  // Total = (multiplier list sum × factor ÷ divisor) × main list sum
   var divisor = 20;
+  var factor = 1;   // list multiplier input, applies to the multiplier tracker list
 
   function sumValues(arr) {
     var sum = 0, any = false;
@@ -628,38 +661,48 @@
     return { sum: sum, any: any };
   }
 
+  // The multiplier side on its own:
+  //   sum   – raw sum of the multiplier tracker list
+  //   total – sum × list multiplier  ← this is what the Logs panel saves/displays
+  //   score – total ÷ divisor        ← only used to build TOTAL
+  function multiplierParts() {
+    var m = sumValues(mainTrackers);  // Multiplier score list
+    if (!m.any) return { any: false, sum: 0, total: 0, score: 0 };
+    var total = m.sum * factor;
+    return { any: true, sum: m.sum, total: total, score: total / divisor };
+  }
+
   function computeTotal() {
     var h = sumValues(habits);        // Main score list (existing trackers)
-    var m = sumValues(mainTrackers);  // Multiplier score list
-    if (h.any && m.any) return (m.sum / divisor) * h.sum;
+    var mp = multiplierParts();
+    if (h.any && mp.any) return mp.score * h.sum;
     return null;
   }
 
   function updateTotal() {
     var ts = document.getElementById('ts');
     var multEl = document.getElementById('multiplier-score');
+    var sumEl = document.getElementById('multiplier-sum');
     var mainEl = document.getElementById('main-score');
     var h = sumValues(habits);        // Main score list (existing trackers)
-    var m = sumValues(mainTrackers);  // Multiplier score list
+    var mp = multiplierParts();       // Multiplier side (list sum × factor)
 
-    // Multiplier score chips (raw sum and divided multiplier)
-    if (m.any) {
-      multEl.textContent = fmt(m.sum / divisor); multEl.classList.remove('empty');
-      var sumEl = document.getElementById('multiplier-sum');
-      sumEl.textContent = fmt(m.sum); sumEl.classList.remove('empty');
+    // Multiplier chips: list total after the multiplier, and the divided score
+    if (mp.any) {
+      sumEl.textContent = fmt(mp.total); sumEl.classList.remove('empty');
+      multEl.textContent = fmt(mp.score); multEl.classList.remove('empty');
     }
     else {
-      multEl.textContent = '\u2014'; multEl.classList.add('empty');
-      var sumEl = document.getElementById('multiplier-sum');
       sumEl.textContent = '\u2014'; sumEl.classList.add('empty');
+      multEl.textContent = '\u2014'; multEl.classList.add('empty');
     }
 
     // Main score chip
     if (h.any) { mainEl.textContent = fmt(h.sum); mainEl.classList.remove('empty'); }
     else { mainEl.textContent = '\u2014'; mainEl.classList.add('empty'); }
 
-    // Total = multiplier × main
-    if (h.any && m.any) { ts.textContent = fmt((h.sum / divisor) * m.sum); ts.classList.remove('empty'); }
+    // Total = multiplier score × main sum
+    if (h.any && mp.any) { ts.textContent = fmt(mp.score * h.sum); ts.classList.remove('empty'); }
     else { ts.textContent = '\u2014'; ts.classList.add('empty'); }
   }
 
@@ -734,15 +777,17 @@
   });
 
   document.getElementById('reset-btn').addEventListener('click', async function() {
-    // Save the current TOTAL into the daily history (if any values were entered)
+    // Save the current TOTAL and the raw multiplier total (sum × list multiplier,
+    // not divided) into the daily history
     var t = computeTotal();
+    var mp = multiplierParts();
     if (t !== null) {
       try {
         var today = new Date();
         var dateStr = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
         await apiFetch('/api/totals', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ value: t, date: dateStr })
+          body: JSON.stringify({ value: t, multiplier: mp.total, date: dateStr })
         });
       } catch(e) { console.error(e); }
     }
@@ -1048,6 +1093,36 @@
   }
   document.getElementById('divisor-input').addEventListener('change', saveDivisor);
 
+  // List multiplier (multiplies the sum of the multiplier tracker list)
+  async function loadFactor() {
+    try {
+      var res = await apiFetch('/api/settings/multiplier-factor');
+      var data = await res.json();
+      var v = parseFloat(data.value);
+      factor = isFinite(v) ? v : 1;
+      document.getElementById('multiplier-factor-input').value = factor;
+      updateTotal();
+    } catch(e) { console.error(e); }
+  }
+
+  async function saveFactor() {
+    var input = document.getElementById('multiplier-factor-input');
+    var raw = input.value.trim();
+    if (raw === '') raw = '1';              // an empty input means "no multiplier"
+    var v = parseFloat(raw);
+    if (!isFinite(v)) { toast('Multiplier must be a number'); input.value = factor; return; }
+    factor = v;
+    input.value = v;
+    updateTotal();
+    try {
+      await apiFetch('/api/settings/multiplier-factor', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: raw })
+      });
+    } catch(e) { toast('Error: ' + e.message); }
+  }
+  document.getElementById('multiplier-factor-input').addEventListener('change', saveFactor);
+
   // Settings modal
   var settingsModal = document.getElementById('settings-modal');
   document.getElementById('settings-btn').addEventListener('click', function() {
@@ -1270,42 +1345,90 @@
     // Newest first — dates are YYYY-MM-DD, so string order is chronological
     rows.sort(function(a, b) { return a.date < b.date ? 1 : (a.date > b.date ? -1 : 0); });
     list.innerHTML = rows.map(function(t) {
-      return '<div class="log-item">' +
-        '<div class="log-date" id="log-date-' + t.id + '">' + escapeHtml(t.date) + '</div>' +
-        '<span class="log-value" id="log-value-' + t.id + '">' + fmt(t.value) + '</span>' +
+      var hasMult = t.multiplier !== null && t.multiplier !== undefined;
+      var comment = t.comment ? String(t.comment) : '';
+      return '<div class="log-item" id="log-item-' + t.id + '">' +
+        '<div class="log-info">' +
+          '<div class="log-date" id="log-date-' + t.id + '">' + escapeHtml(t.date) + '</div>' +
+          '<div class="log-comment' + (comment ? '' : ' empty') + '" id="log-comment-' + t.id + '" ' +
+            'title="' + escapeHtml(comment) + '">' + escapeHtml(comment) + '</div>' +
+        '</div>' +
+        '<span class="log-value" id="log-value-' + t.id + '" title="TOTAL">' + fmt(t.value) + '</span>' +
+        '<span class="log-mult' + (hasMult ? '' : ' empty') + '" id="log-mult-' + t.id + '" ' +
+          'title="Multiplier total (raw, not divided)">&times; ' + (hasMult ? fmt(t.multiplier) : '\u2014') + '</span>' +
+        '<button class="icon-btn" title="' + (comment ? 'Edit comment' : 'Add comment') + '" ' +
+          'onclick="editTotalComment(' + t.id + ')">&#128172;</button>' +
         '<button class="icon-btn" title="Change date" onclick="editTotalDate(' + t.id + ')">&#128197;</button>' +
-        '<button class="icon-btn" title="Edit value" onclick="editTotal(' + t.id + ')">&#9998;</button>' +
+        '<button class="icon-btn" title="Edit scores" onclick="editTotal(' + t.id + ')">&#9998;</button>' +
         '<button class="icon-btn danger" title="Delete" onclick="deleteTotal(' + t.id + ')">&#128465;</button>' +
       '</div>';
     }).join('');
   }
 
-  window.editTotal = async function(id) {
+  // Inline editor for both logged scores (TOTAL + raw multiplier total).
+  // Saves when focus leaves both fields or on Enter; Escape cancels.
+  window.editTotal = function(id) {
     var entry = dailyTotals.find(function(t) { return t.id === id; });
     if (!entry) return;
-    var el = document.getElementById('log-value-' + id);
-    if (!el) return;
-    el.innerHTML = '<input type="number" step="any" value="' + entry.value + '" id="log-input-' + id + '">';
-    var input = document.getElementById('log-input-' + id);
-    input.focus(); input.select();
-    var done = async function() {
-      var v = parseFloat(input.value);
-      if (!isFinite(v)) { renderTotals(); return; }
-      entry.value = v;
+    var valueEl = document.getElementById('log-value-' + id);
+    var multEl = document.getElementById('log-mult-' + id);
+    if (!valueEl || !multEl) return;
+    var hasMult = entry.multiplier !== null && entry.multiplier !== undefined;
+    valueEl.innerHTML = '<input type="number" step="any" value="' + entry.value + '" id="log-input-' + id + '">';
+    multEl.innerHTML = '<input type="number" step="any" value="' + (hasMult ? entry.multiplier : '') +
+      '" id="log-mult-input-' + id + '" placeholder="\u2014">';
+    var itemEl = document.getElementById('log-item-' + id);
+    if (itemEl) itemEl.classList.add('editing');
+
+    var vInput = document.getElementById('log-input-' + id);
+    var mInput = document.getElementById('log-mult-input-' + id);
+    vInput.focus(); vInput.select();
+
+    var finished = false;
+    var commit = async function(save) {
+      if (finished) return;
+      finished = true;
+      if (!save) { renderTotals(); return; }
+
+      var v = parseFloat(vInput.value);
+      var mRaw = String(mInput.value).trim();
+      var m = mRaw === '' ? null : parseFloat(mRaw);
+      // An unusable TOTAL is never saved; an empty multiplier just means "leave it"
+      var payload = {};
+      if (isFinite(v) && v !== entry.value) payload.value = v;
+      if (m !== null && isFinite(m) && m !== (hasMult ? entry.multiplier : null)) payload.multiplier = m;
+      if (!Object.keys(payload).length) { renderTotals(); return; }
+
       try {
-        await apiFetch('/api/totals/' + id, {
+        var res = await apiFetch('/api/totals/' + id, {
           method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ value: v })
+          body: JSON.stringify(payload)
         });
-        toast('Updated');
+        var data = await res.json();
+        if (!data.success) {
+          toast(data.detail || 'Could not update');
+        } else {
+          entry.value = data.total.value;
+          entry.multiplier = data.total.multiplier;
+          toast('Updated');
+        }
       } catch(e) { toast('Error: ' + e.message); }
       renderTotals();
     };
-    input.addEventListener('keydown', function(e) {
-      if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
-      if (e.key === 'Escape') { renderTotals(); }
+
+    var inputs = [vInput, mInput];
+    inputs.forEach(function(inp) {
+      inp.addEventListener('blur', function(e) {
+        // moving between the two fields is not "leaving" the editor
+        var next = e && e.relatedTarget;
+        if (next && inputs.indexOf(next) !== -1) return;
+        commit(true);
+      });
+      inp.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') { e.preventDefault(); commit(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); commit(false); }
+      });
     });
-    input.addEventListener('blur', done);
   };
 
   window.editTotalDate = function(id) {
@@ -1347,6 +1470,46 @@
     });
   };
 
+  window.editTotalComment = function(id) {
+    var entry = dailyTotals.find(function(t) { return t.id === id; });
+    if (!entry) return;
+    var el = document.getElementById('log-comment-' + id);
+    if (!el) return;
+    var current = entry.comment ? String(entry.comment) : '';
+    el.classList.remove('empty');           // reveal the line even when it was empty
+    el.innerHTML = '<input type="text" maxlength="500" value="' + escapeHtml(current) + '" ' +
+      'id="log-comment-input-' + id + '" placeholder="Add a comment...">';
+    var input = document.getElementById('log-comment-input-' + id);
+    if (!input) return;
+    input.focus(); input.select();
+    var finished = false;
+    var commit = async function(save) {
+      if (finished) return;
+      finished = true;
+      var text = String(input.value).trim();
+      if (!save || text === current) { renderTotals(); return; }
+      try {
+        var res = await apiFetch('/api/totals/' + id, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ comment: text })   // '' clears the comment
+        });
+        var data = await res.json();
+        if (!data.success) {
+          toast(data.detail || 'Could not save the comment');
+        } else {
+          entry.comment = data.total.comment || '';
+          toast(text ? 'Comment saved' : 'Comment removed');
+        }
+      } catch(e) { toast('Error: ' + e.message); }
+      renderTotals();
+    };
+    input.addEventListener('blur', function() { commit(true); });
+    input.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') { e.preventDefault(); commit(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); commit(false); }
+    });
+  };
+
   window.deleteTotal = async function(id) {
     var entry = dailyTotals.find(function(t) { return t.id === id; });
     if (!entry) return;
@@ -1363,6 +1526,7 @@
     loadHabits();
     loadMainTrackers();
     loadDivisor();
+    loadFactor();
     loadTotals();
     loadStopwatches();
     loadPlan(true);
