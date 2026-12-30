@@ -947,6 +947,9 @@ _STATE_QUERY = """
     UNION ALL
     SELECT 'plan', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, content
       FROM daily_plan WHERE profile_id = ?
+    UNION ALL
+    SELECT 'notes', id, title, NULL, content, NULL, updated_at, NULL, NULL, NULL, NULL, NULL
+      FROM notes WHERE profile_id = ?
 """
 
 
@@ -969,12 +972,13 @@ def get_state(profile_id: int) -> dict:
         return cached[1]
 
     with get_conn(commit=False) as conn:
-        rows = _fetch_all(conn, _STATE_QUERY, (profile_id,) * 6)
+        rows = _fetch_all(conn, _STATE_QUERY, (profile_id,) * 7)
 
     now_ms = _now_ms()
     habits, trackers, totals, stopwatches = [], [], [], []
     settings: dict[str, str] = {}
     plan = ""
+    notes = []
 
     for r in rows:
         kind = r["kind"]
@@ -998,6 +1002,9 @@ def get_state(profile_id: int) -> dict:
             settings[r["text1"]] = r["value"]
         elif kind == "plan":
             plan = r["text3"] or ""
+        elif kind == "notes":
+            notes.append({"id": r["id"], "title": r["name"], "content": r["text1"] or "",
+                          "_upd": r["text2"] or ""})
 
     def by_position(items: list[dict]) -> list[dict]:
         items.sort(key=lambda x: (x["_pos"] if x["_pos"] is not None else 0, x["id"]))
@@ -1006,6 +1013,10 @@ def get_state(profile_id: int) -> dict:
         return items
 
     totals.sort(key=lambda t: t["date"], reverse=True)
+    # Newest note first (same order the /api/notes endpoint uses)
+    notes.sort(key=lambda n: (n["_upd"], n["id"]), reverse=True)
+    for n in notes:
+        n.pop("_upd", None)
 
     payload = {
         "profile_id": profile_id,
@@ -1016,6 +1027,7 @@ def get_state(profile_id: int) -> dict:
         "divisor": settings.get("multiplier_divisor", _DEFAULT_DIVISOR),
         "factor": settings.get("multiplier_factor", "1"),
         "plan": plan,
+        "notes": notes,
     }
     _STATE_CACHE[profile_id] = (time.time() + STATE_TTL, payload)
     return payload

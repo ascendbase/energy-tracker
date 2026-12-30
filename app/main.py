@@ -515,7 +515,10 @@ def get_notes(search: Optional[str] = None, pid: int = Depends(get_profile_id)):
 
 @app.post("/api/notes")
 def create_note(req: NoteCreateRequest, pid: int = Depends(get_profile_id)):
-    note = db.create_note(req.title, req.content, pid)
+    title = req.title.strip()
+    if not title:
+        raise HTTPException(status_code=400, detail="Note title cannot be empty")
+    note = db.create_note(title, req.content, pid)
     return {"success": True, "note": note}
 
 
@@ -529,7 +532,10 @@ def get_note(note_id: int, pid: int = Depends(get_profile_id)):
 
 @app.patch("/api/notes/{note_id}")
 def update_note(note_id: int, req: NoteUpdateRequest, pid: int = Depends(get_profile_id)):
-    note = db.update_note(note_id, req.title, req.content, pid)
+    title = req.title.strip() if req.title is not None else None
+    if title is not None and not title:
+        raise HTTPException(status_code=400, detail="Note title cannot be empty")
+    note = db.update_note(note_id, title, req.content, pid)
     if not note:
         raise HTTPException(status_code=404, detail=f"Note {note_id} not found")
     return {"success": True, "note": note}

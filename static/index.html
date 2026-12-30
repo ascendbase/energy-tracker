@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Habit Tracker</title>
 <style>
   :root {
@@ -46,18 +46,18 @@
   .panel { display: none; flex-direction: column; }
   .panel.active { display: flex; }
   .section-title { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px; }
-  /* Daily plan */
-  .plan-area { width: 100%; height: auto; min-height: 44px; padding: 10px 14px; font-size: 15px; line-height: 1.5; font-family: inherit; color: var(--text); background: rgba(255,255,255,0.8); border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; outline: none; resize: none; overflow: hidden; flex-shrink: 0; }
+  /* Notes */
+  .plan-area { width: 100%; height: auto; min-height: 44px; padding: 10px 14px; font-size: 15px; line-height: 1.5; font-family: inherit; color: var(--text); background: rgba(255,255,255,0.8); border: 1px solid rgba(0,0,0,0.08); border-radius: 12px; outline: none; resize: none; overflow: hidden; flex-shrink: 0; transition: height 0.16s ease; }
   .plan-area:focus { border-color: rgba(0,0,0,0.35); }
   .plan-area::placeholder { color: var(--muted); }
   .plan-preview {
-    width: 100%; padding: 10px 14px; font-size: 15px; line-height: 1.5;
+    width: 100%; min-height: 44px; padding: 10px 14px; font-size: 15px; line-height: 1.5;
     font-family: inherit; color: var(--text); background: rgba(255,255,255,0.8);
     border: 1px solid rgba(0,0,0,0.08); border-radius: 12px;
-    word-break: break-word; flex-shrink: 0; cursor: pointer;
+    word-break: break-word; flex-shrink: 0; cursor: pointer; transition: height 0.16s ease;
   }
   .plan-preview:hover { border-color: rgba(0,0,0,0.2); }
-  .plan-preview:empty::after { content: "Tap to write your plan for today..."; color: var(--muted); font-style: italic; }
+  .plan-preview:empty::after { content: "Tap to write your note..."; color: var(--muted); font-style: italic; }
   .plan-preview h1, .plan-preview h2, .plan-preview h3 { font-size: 15px; font-weight: 700; margin: 4px 0 2px; }
   .plan-preview h2 { text-decoration: underline; }
   .plan-preview ul, .plan-preview ol { margin: 4px 0 4px 20px; padding: 0; }
@@ -335,7 +335,7 @@
     <h1>Habit Tracker</h1>
     <button class="icon-btn settings-btn" id="settings-btn" title="Settings">&#9881;</button>
   </div>
-  <div class="subtitle">Daily habits, plan &amp; stopwatches</div>
+  <div class="subtitle">Daily habits, notes &amp; stopwatches</div>
 
   <div class="profile-row">
     <select id="profile-select" class="profile-select" title="Active profile"></select>
@@ -385,9 +385,16 @@
         <span class="value empty" id="ts">&mdash;</span>
       </div>
     </div>
-    <div class="section-title" style="margin-top: 14px;">Daily plan</div>
+    <div class="section-title" style="margin-top: 14px;">Notes</div>
+    <div class="profile-row" style="margin-bottom: 10px;">
+      <select id="note-select" class="profile-select" title="Select note"></select>
+      <button class="icon-btn" id="add-note-btn" title="New note">+</button>
+      <button class="icon-btn" id="rename-note-btn" title="Rename note">&#9998;</button>
+      <button class="icon-btn danger" id="delete-note-btn" title="Delete note">&#128465;</button>
+    </div>
     <div class="plan-preview" id="plan-preview"></div>
-    <textarea class="plan-area" id="daily-plan" placeholder="Write your plan for today... (Markdown supported)" maxlength="5000" spellcheck="false" style="display:none;"></textarea>
+    <textarea class="plan-area" id="daily-plan" placeholder="Write your note... (Markdown supported)" maxlength="5000" spellcheck="false" style="display:none;"></textarea>
+    <div class="empty-hint" id="notes-empty" style="display:none;">No notes yet. Tap + to add one.</div>
 
   </div>
     
@@ -468,6 +475,15 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="note-modal">
+  <div class="modal">
+    <div class="modal-header"><span id="note-modal-title">New note</span> <button class="icon-btn" id="note-close-btn" title="Close">&times;</button></div>
+    <div class="modal-body">
+      <input type="text" id="note-name-input" class="profile-name-input" placeholder="Note name" maxlength="60">
+      <button class="add-btn" id="note-save-btn" style="height: 44px;">Create</button>
+    </div>
+  </div>
+</div>
 <div class="modal-overlay" id="comment-modal">
   <div class="modal wide">
     <div class="modal-header"><span>Comment</span> <button class="icon-btn" id="comment-close-btn" title="Close">&times;</button></div>
@@ -944,39 +960,92 @@
     });
   }, 250);
 
+  // Start/pause reacts instantly (optimistic flip), then reconciles with the
+  // server. The server acts at its own receive time --approximately the
+  // MIDPOINT of the round trip --so anchoring the client clock there (instead
+  // of at the response) keeps a running total from losing the network
+  // latency on start. No clock sync needed: only client-side deltas tick.
   window.toggleSw = async function(id) {
     var sw = stopwatches.find(function(s) { return s.id === id; });
     if (!sw) return;
+    var wasRunning = sw.running;
+    var prev = { running: sw.running, base_ms: sw.base_ms, base_time: sw.base_time };
+    var seq = (sw._seq || 0) + 1;
+    sw._seq = seq;
+    // Optimistic flip: the button works before the request even leaves
+    if (wasRunning) {
+      sw.running = false;
+      sw.base_ms = swCurrentMs(sw);   // freeze exactly what is on screen
+    } else {
+      sw.running = true;
+      sw.base_time = Date.now();      // provisional anchor, corrected below
+    }
+    sw.current_ms = sw.base_ms;
+    renderStopwatches();
+    var t0 = Date.now();
     try {
-      var res = await apiFetch('/api/stopwatches/' + id + '/' + (sw.running ? 'pause' : 'start'), { method: 'POST' });
+      var res = await apiFetch('/api/stopwatches/' + id + '/' + (wasRunning ? 'pause' : 'start'), { method: 'POST' });
       var data = await res.json();
+      var t1 = Date.now();
+      if (seq !== sw._seq) return;    // a newer action superseded this response
       if (data.success) {
         var u = data.stopwatch;
         sw.running = u.running;
         sw.base_ms = u.elapsed_ms;
-        sw.base_time = Date.now();
-        sw.current_ms = u.elapsed_ms;
+        sw.base_time = (t0 + t1) / 2; // server acted ~ at the round-trip midpoint
+        sw.current_ms = sw.base_ms;
         renderStopwatches();
-      } else toast('Failed');
-    } catch(e) { toast('Error: ' + e.message); }
+      } else {
+        sw.running = prev.running; sw.base_ms = prev.base_ms; sw.base_time = prev.base_time;
+        renderStopwatches();
+        toast('Failed');
+      }
+    } catch(e) {
+      if (seq === sw._seq) {
+        sw.running = prev.running; sw.base_ms = prev.base_ms; sw.base_time = prev.base_time;
+        renderStopwatches();
+      }
+      toast('Error: ' + e.message);
+    }
   };
 
   window.resetSw = async function(id) {
     var sw = stopwatches.find(function(s) { return s.id === id; });
     if (!sw) return;
+    var prev = { running: sw.running, base_ms: sw.base_ms, base_time: sw.base_time };
+    var seq = (sw._seq || 0) + 1;
+    sw._seq = seq;
+    // Optimistic: zero out immediately, keeping the running state as-is
+    sw.base_ms = 0;
+    sw.base_time = Date.now();
+    sw.current_ms = 0;
+    renderStopwatches();
+    var t0 = Date.now();
     try {
       var res = await apiFetch('/api/stopwatches/' + id + '/reset', { method: 'POST' });
       var data = await res.json();
+      var t1 = Date.now();
+      if (seq !== sw._seq) return;    // a newer action superseded this response
       if (data.success) {
         var u = data.stopwatch;
         sw.running = u.running;
-        sw.base_ms = 0;
-        sw.base_time = Date.now();
+        sw.base_ms = u.elapsed_ms || 0;
+        sw.base_time = (t0 + t1) / 2; // server restarted the clock ~ at the midpoint
         sw.current_ms = 0;
         renderStopwatches();
         toast('Reset');
-      } else toast('Reset failed');
-    } catch(e) { toast('Error: ' + e.message); }
+      } else {
+        sw.running = prev.running; sw.base_ms = prev.base_ms; sw.base_time = prev.base_time;
+        renderStopwatches();
+        toast('Reset failed');
+      }
+    } catch(e) {
+      if (seq === sw._seq) {
+        sw.running = prev.running; sw.base_ms = prev.base_ms; sw.base_time = prev.base_time;
+        renderStopwatches();
+      }
+      toast('Error: ' + e.message);
+    }
   };
 
   window.renameSw = function(id) {
@@ -1160,17 +1229,86 @@
     return html.join('');
   }
 
-  function showPlanPreview() {
-    planArea.style.display = 'none';
-    planPreview.style.display = 'block';
-    planPreview.innerHTML = renderMarkdown(planArea.value);
+  var cardEl = document.querySelector('.card');
+
+  // ── Stable preview ⇄ editor swap (mobile) ─────────────────────────────
+  // The preview and the textarea have different natural heights, and the
+  // on-screen keyboard shifts the viewport while they swap — together that
+  // made the plan field "jump around". Every swap therefore:
+  //   1. hands the outgoing element's height to the incoming one (no
+  //      single-frame height change), then settles smoothly,
+  //   2. keeps the card scroll anchored (stays glued to the bottom if it
+  //      already was),
+  //   3. focuses with preventScroll and reveals the caret manually once the
+  //      keyboard starts appearing, instead of letting the browser yank
+  //      the page around.
+
+  function swapPlanBox(apply) {
+    if (!cardEl) { apply(); return; }
+    var box = planArea.style.display === 'none' ? planPreview : planArea;
+    var wasPinned = cardEl.scrollTop + cardEl.clientHeight >= cardEl.scrollHeight - 2;
+    var topBefore = box.getBoundingClientRect().top;
+    apply();
+    var newBox = box === planPreview ? planArea : planPreview;
+    var delta = newBox.getBoundingClientRect().top - topBefore;
+    if (wasPinned) cardEl.scrollTop = cardEl.scrollHeight;
+    else if (Math.abs(delta) > 0.5) cardEl.scrollTop -= delta;
   }
+
+  // Keep the caret end of the editor inside the keyboard-free area.
+  function revealPlanEditor() {
+    if (planArea.style.display === 'none' || document.activeElement !== planArea) return;
+    var vv = window.visualViewport;
+    var panY = vv ? vv.offsetTop : 0;
+    var viewH = vv ? vv.height : window.innerHeight;
+    var r = planArea.getBoundingClientRect();
+    var margin = 16;
+    if (r.bottom > panY + viewH - margin) {
+      cardEl.scrollTop += r.bottom - (panY + viewH - margin);
+    } else if (r.top < panY) {
+      cardEl.scrollTop -= panY - r.top;
+    }
+  }
+
+  function showPlanPreview() {
+    if (!activeNote()) return;   // no notes --renderNotes owns the visibility
+    if (planPreview.style.display !== 'none') {
+      // Preview already visible (first load / data refresh) — just re-render.
+      planPreview.style.height = '';
+      planPreview.innerHTML = renderMarkdown(planArea.value);
+      return;
+    }
+    swapPlanBox(function() {
+      var h = planArea.offsetHeight;
+      planArea.style.display = 'none';
+      planPreview.style.display = 'block';
+      planPreview.innerHTML = renderMarkdown(planArea.value);
+      planPreview.style.height = h + 'px';   // start at the editor's height…
+    });
+    // …then settle on the preview's natural height (CSS height transition).
+    requestAnimationFrame(function() {
+      planPreview.style.height = '';
+      var natural = planPreview.offsetHeight;
+      planPreview.style.height = natural + 'px';
+      setTimeout(function() { planPreview.style.height = ''; }, 220);
+    });
+  }
+
   function editPlan() {
-    planPreview.style.display = 'none';
-    planArea.style.display = 'block';
-    autoSizePlan();
-    planArea.focus();
+    if (planArea.style.display !== 'none' || !activeNote()) return;   // already editing / no note
+    swapPlanBox(function() {
+      planPreview.style.display = 'none';
+      planArea.style.display = 'block';
+      planArea.style.height = planPreview.offsetHeight + 'px';   // height handoff
+    });
+    try { planArea.focus({ preventScroll: true }); }
+    catch (err) { planArea.focus(); }
     planArea.setSelectionRange(planArea.value.length, planArea.value.length);
+    requestAnimationFrame(function() {
+      autoSizePlan();          // settles to the content height (CSS transition)
+      revealPlanEditor();
+    });
+    setTimeout(revealPlanEditor, 350);   // once the keyboard has appeared
   }
   planPreview.addEventListener('click', editPlan);
 
@@ -1180,13 +1318,16 @@
   }
 
   async function savePlan() {
+    var note = activeNote();
+    if (!note) return;
+    note.content = planArea.value;
     try {
-      var res = await apiFetch('/api/plan', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: planArea.value })
+      var res = await apiFetch('/api/notes/' + note.id, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: planArea.value })
       });
       var data = await res.json();
-      if (!data.success) toast('Plan save failed');
+      if (!data.success) toast('Note save failed');
     } catch(e) { toast('Error: ' + e.message); }
   }
 
@@ -1194,11 +1335,205 @@
     clearTimeout(planSaveTimer);
     autoSizePlan();
     planSaveTimer = setTimeout(savePlan, 800);
+    revealPlanEditor();
   });
   planArea.addEventListener('blur', function() {
     clearTimeout(planSaveTimer);
     savePlan();
-    showPlanPreview();
+    // Small delay: a tap that re-focuses the editor wins the race, and the
+    // on-screen keyboard starts closing before the layout swaps back.
+    setTimeout(function() {
+      if (document.activeElement === planArea) return;
+      showPlanPreview();
+      try { window.scrollTo(0, 0); } catch (err) {}   // undo any iOS keyboard pan
+    }, 150);
+  });
+
+  // Re-reveal the editor whenever the keyboard shifts/resizes the viewport.
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', function() {
+      if (document.activeElement === planArea) revealPlanEditor();
+    });
+  }
+
+  // ── Notes ─────────────────────────────────────────────────────────
+  // The plan editor now edits one of many per-profile notes. The editing
+  // itself (preview ⇄ textarea swap, autosize, keyboard reveal, debounced
+  // autosave) is unchanged — only what planArea/planPreview show changed:
+  // they always reflect the currently selected note.
+
+  var notes = [];
+  var activeNoteId = null;
+
+  function activeNote() {
+    return notes.find(function(n) { return n.id === activeNoteId; }) || null;
+  }
+
+  // Remember the selected note per profile across reloads.
+  function storedNoteId() {
+    try {
+      var v = parseInt(localStorage.getItem('habitTrackerNote_' + profileId), 10);
+      return isFinite(v) ? v : null;
+    } catch(e) { return null; }
+  }
+  function storeNoteId(id) {
+    try {
+      if (id) localStorage.setItem('habitTrackerNote_' + profileId, String(id));
+      else localStorage.removeItem('habitTrackerNote_' + profileId);
+    } catch(e) {}
+  }
+
+  function renderNotes() {
+    var sel = document.getElementById('note-select');
+    var has = notes.length > 0;
+    sel.style.display = has ? '' : 'none';
+    document.getElementById('rename-note-btn').style.display = has ? '' : 'none';
+    document.getElementById('delete-note-btn').style.display = has ? '' : 'none';
+    document.getElementById('notes-empty').style.display = has ? 'none' : 'block';
+    sel.innerHTML = notes.map(function(n) {
+      return '<option value="' + n.id + '">' + escapeHtml(n.title) + '</option>';
+    }).join('');
+    sel.value = activeNoteId === null ? '' : String(activeNoteId);
+  }
+
+  // Reset the plan box to the active note's content, out of edit mode.
+  function renderActiveNote() {
+    var note = activeNote();
+    clearTimeout(planSaveTimer); planSaveTimer = null;
+    planArea.value = note ? (note.content || '') : '';
+    planArea.style.height = '';
+    planArea.style.display = 'none';
+    planPreview.style.height = '';
+    planPreview.style.display = note ? 'block' : 'none';
+    planPreview.innerHTML = note ? renderMarkdown(planArea.value) : '';
+  }
+
+  async function loadNotes(data) {
+    notes = (data && data.notes) || [];
+    // One-time migration: an existing daily plan becomes the first note.
+    if (!notes.length && data && data.plan && !planMigrated()) {
+      try {
+        var res = await apiFetch('/api/notes', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: 'Daily plan', content: data.plan })
+        });
+        var d = await res.json();
+        if (d.success) { notes = [d.note]; markPlanMigrated(); }
+      } catch(e) {}
+    }
+    var stored = storedNoteId();
+    var found = notes.find(function(n) { return n.id === stored; });
+    activeNoteId = found ? found.id : (notes.length ? notes[0].id : null);
+    storeNoteId(activeNoteId);
+    renderNotes();
+    renderActiveNote();
+  }
+
+  function planMigrated() {
+    try { return localStorage.getItem('habitTrackerPlanMigrated_' + profileId) === '1'; }
+    catch(e) { return false; }
+  }
+  function markPlanMigrated() {
+    try { localStorage.setItem('habitTrackerPlanMigrated_' + profileId, '1'); } catch(e) {}
+  }
+
+  document.getElementById('note-select').addEventListener('change', function() {
+    var id = parseInt(this.value, 10);
+    if (!isFinite(id) || id === activeNoteId) return;
+    // Flush pending edits into the note we are leaving
+    if (planSaveTimer) { clearTimeout(planSaveTimer); planSaveTimer = null; savePlan(); }
+    activeNoteId = id;
+    storeNoteId(id);
+    renderNotes();
+    renderActiveNote();
+  });
+
+  // New / rename note modal (same pattern as the profile modal)
+  var noteModal = document.getElementById('note-modal');
+  var noteNameInput = document.getElementById('note-name-input');
+  var noteModalMode = 'create';   // 'create' | 'rename'
+
+  function openNoteModal(mode) {
+    noteModalMode = mode;
+    var isRename = mode === 'rename';
+    document.getElementById('note-modal-title').textContent = isRename ? 'Rename note' : 'New note';
+    document.getElementById('note-save-btn').textContent = isRename ? 'Save' : 'Create';
+    noteNameInput.value = isRename
+      ? (activeNote() ? activeNote().title : '')
+      : 'Note ' + (notes.length + 1);
+    noteModal.classList.add('open');
+    noteNameInput.focus();
+    noteNameInput.select();
+  }
+
+  function closeNoteModal() { noteModal.classList.remove('open'); }
+
+  async function saveNoteModal() {
+    var title = noteNameInput.value.trim();
+    if (!title) { toast('Enter a note name'); return; }
+    if (noteModalMode === 'create') {
+      try {
+        var res = await apiFetch('/api/notes', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: title, content: '' })
+        });
+        var data = await res.json();
+        if (!data.success) { toast(data.detail || 'Could not create note'); return; }
+        notes.unshift(data.note);      // newest first, like the server orders them
+        activeNoteId = data.note.id;
+        storeNoteId(activeNoteId);
+        closeNoteModal();
+        renderNotes();
+        renderActiveNote();
+        editPlan();                    // start typing right away
+        toast('Note created');
+      } catch(e) { toast('Error: ' + e.message); }
+    } else {
+      var note = activeNote();
+      if (!note) { closeNoteModal(); return; }
+      try {
+        var res2 = await apiFetch('/api/notes/' + note.id, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: title })
+        });
+        var data2 = await res2.json();
+        if (!data2.success) { toast(data2.detail || 'Could not rename note'); return; }
+        note.title = data2.note.title;
+        closeNoteModal();
+        renderNotes();
+        toast('Note renamed');
+      } catch(e) { toast('Error: ' + e.message); }
+    }
+  }
+
+  document.getElementById('add-note-btn').addEventListener('click', function() { openNoteModal('create'); });
+  document.getElementById('rename-note-btn').addEventListener('click', function() { if (activeNote()) openNoteModal('rename'); });
+  document.getElementById('note-save-btn').addEventListener('click', saveNoteModal);
+  document.getElementById('note-close-btn').addEventListener('click', closeNoteModal);
+  noteNameInput.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') { e.preventDefault(); saveNoteModal(); }
+    if (e.key === 'Escape') closeNoteModal();
+  });
+  noteModal.addEventListener('click', function(e) {
+    if (e.target === noteModal) closeNoteModal();
+  });
+
+  document.getElementById('delete-note-btn').addEventListener('click', async function() {
+    var note = activeNote();
+    if (!note) return;
+    // The note is about to disappear — drop any pending save for it
+    clearTimeout(planSaveTimer); planSaveTimer = null;
+    try {
+      var res = await apiFetch('/api/notes/' + note.id, { method: 'DELETE' });
+      var data = await res.json();
+      if (!data.success) { toast(data.detail || 'Delete failed'); return; }
+      notes = notes.filter(function(n) { return n.id !== note.id; });
+      toast('Note deleted');
+      activeNoteId = notes.length ? notes[0].id : null;
+      storeNoteId(activeNoteId);
+      renderNotes();
+      renderActiveNote();
+    } catch(e) { toast('Error: ' + e.message); }
   });
 
   // Daily total logs
@@ -1507,17 +1842,22 @@
   // (the server reads it in a single database round trip).
   async function loadAllData() {
     try {
+      var swT0 = Date.now();
       var res = await apiFetch('/api/state');
       var data = await res.json();
+      var swT1 = Date.now();
 
       habits = data.habits || [];
       mainTrackers = data.trackers || [];
       dailyTotals = data.totals || [];
 
-      var now = Date.now();
+      // Anchor running watches at ~the server-clock moment the state was
+      // read (round-trip midpoint), so a running stopwatch does not lose the
+      // request latency on every load.
+      var swMid = (swT0 + swT1) / 2;
       stopwatches = (data.stopwatches || []).map(function(sw) {
         sw.base_ms = sw.current_ms;
-        sw.base_time = now;
+        sw.base_time = swMid;
         return sw;
       });
 
@@ -1529,8 +1869,7 @@
       factor = isFinite(f) ? f : 1;
       document.getElementById('multiplier-factor-input').value = factor;
 
-      planArea.value = data.plan || '';
-      showPlanPreview();
+      await loadNotes(data);
 
       renderHabits();
       renderMainTrackers();
